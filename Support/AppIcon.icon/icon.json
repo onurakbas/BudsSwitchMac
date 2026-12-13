@@ -1,0 +1,28 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "display-p3:0.20,0.62,0.98,1.00",
+      "display-p3:0.06,0.30,0.78,1.00"
+    ],
+    "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } }
+  },
+  "groups" : [
+    {
+      "name" : "Earbuds",
+      "layers" : [
+        { "name" : "buds", "image-name" : "buds.png", "glass" : true }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "translucency" : { "enabled" : true, "value" : 0.35 }
+    },
+    {
+      "name" : "Switch",
+      "layers" : [
+        { "name" : "switch", "image-name" : "switch.png", "glass" : true, "opacity" : 0.9 }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.4 },
+      "translucency" : { "enabled" : true, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : { "squares" : "shared" }
+}
