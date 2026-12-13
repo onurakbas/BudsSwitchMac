@@ -11,7 +11,7 @@ the way Samsung's own "Auto switch" does, and the Mac stays connected.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-dark.png">
-    <img src="docs/images/menu-light.png" width="420" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
+    <img src="docs/images/menu-light.png" width="392" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
   </picture>
 </p>
 
@@ -47,7 +47,16 @@ open /Applications/BudsSwitchMac.app
 
 On first launch macOS asks for Bluetooth access. The app waits for that answer before doing anything else; if
 the prompt got lost, allow BudsSwitchMac in **System Settings › Privacy & Security › Bluetooth** and open it
-again. Turn on **Open at login** in the menu to keep it running.
+again. To keep it running, turn on **Open at login** in Settings.
+
+## Using it
+
+Click the earbuds icon in the menu bar to see both batteries, where each earbud is, which device is
+playing, and whether auto switch is on. Hover over the auto switch line for when it was turned on.
+
+The panel has nothing to configure. To open **Settings**, press ⌘, while the panel is open, or open
+BudsSwitchMac again from Finder, Spotlight or Launchpad while it is running. Settings has Open at login,
+Debug logging, the log file, and Quit. ⌘Q in the panel quits too.
 
 The build is signed ad hoc, so after a rebuild macOS may ask for Bluetooth access again.
 
@@ -62,7 +71,7 @@ When earbuds whose name contains "Buds" connect to the Mac:
 3. It asks the earbuds for their current values (battery, where each earbud is).
 4. It opens the earbuds' settings channel. In one case it sends one message there, described in the next
    section.
-5. The menu shows the battery of each earbud, whether it is in an ear or in the case, which device is
+5. The panel shows the battery of each earbud, whether it is in an ear or in the case, which device is
    playing, and what happened to the flag.
 
 The app does nothing while the earbuds are away: no polling, no timers. It wakes up on Bluetooth connect and
@@ -86,12 +95,12 @@ written again on every connection.
 
 ## Log
 
-`~/Library/Logs/BudsSwitchMac/budsswitch.log`, rotated to `budsswitch.1.log` at 5 MB. **Show Log** in the menu
-opens the folder.
+`~/Library/Logs/BudsSwitchMac/budsswitch.log`, rotated to `budsswitch.1.log` at 5 MB. **Show in Finder** in Settings
+reveals it.
 
 - Always written: every frame on the auto switch channel in hex, both directions (`RX smep`, `TX smep`),
   connection events, and changes to the flag, battery, earbud places and audio owner.
-- With **Debug logging** on, also written: raw Bluetooth chunks, every settings channel frame, a decoded line per
+- With **Debug logging** on (Settings), also written: raw Bluetooth chunks, every settings channel frame, a decoded line per
   frame, and every message or property the app does not understand (lines start with `DEBUG`).
 
 The log contains your earbuds' name, the last bytes of Bluetooth addresses and an account value. Mask them
@@ -110,15 +119,13 @@ The tests use frames captured from real earbuds: the two frames above, and BudsS
 captures. They also drive a whole connection through the four-second rule, the account value and message 113
 without any Bluetooth hardware.
 
-To check a change to the menu without earbuds, a debug build can put the panel on screen with sample
-values. Liquid Glass is drawn by the window server, so this is a real window, not an offscreen render:
+To check a change to the panel without earbuds, a debug build can put it on screen with sample values
+and save a screenshot. Liquid Glass is drawn by the window server, so this is a real window, not an
+offscreen render:
 
 ```sh
-swift build
-.build/debug/BudsSwitchMac --show-menu dark connected 4   # light|dark, connected|waiting|failed|away, seconds
+scripts/preview-menu.sh dark connected menu.png   # light|dark, connected|waiting|failed|away
 ```
-
-It prints the rectangle to pass to `screencapture -R` for a screenshot.
 
 [docs/TESTING.md](docs/TESTING.md) is the checklist for trying a new model or a new build on real earbuds.
 
@@ -131,11 +138,22 @@ Sources/Protocol/            pure Swift, no Bluetooth; everything here is unit t
   AutoSwitchSession.swift    what happens on one connection (port of BudsSwitch's BudsWatcher)
 Sources/BudsSwitchMac/
   Bluetooth/                 IOBluetooth: connect notifications, SDP, RFCOMM channels
-  App/                       menu bar panel (Liquid Glass on macOS 26), open at login, log
+  App/                       menu bar panel, Settings window, open at login, log
 Tests/ProtocolTests/
 Support/Info.plist
-scripts/build-app.sh
+scripts/build-app.sh         builds and signs the .app
+scripts/stamp-sdk.sh         records the real SDK version in the binary (see below)
+scripts/preview-menu.sh      screenshot of the panel with sample values
 ```
+
+### Why the build script stamps the SDK version
+
+SwiftPM writes the deployment target (macOS 14) into the binary as its SDK version too, even when it builds
+with the macOS 26 SDK. macOS reads that number to decide which look an app was made for, so a plain
+`swift build` binary runs in compatibility mode on macOS 26: the menu bar panel loses its Liquid Glass and
+any `glassEffect` draws as flat grey. Xcode projects pass the real SDK version to the linker and never hit
+this. `scripts/stamp-sdk.sh` fixes the binary after the build with `vtool`; `build-app.sh` and
+`preview-menu.sh` both run it. If you run the binary some other way, stamp it first.
 
 The app is not sandboxed, so it needs no Bluetooth entitlement. If you turn the sandbox on, add
 `com.apple.security.device.bluetooth`.
@@ -156,7 +174,7 @@ small status menu.
   full, because it was written to find out how a new model behaves.
 - **Unknown layouts:** a state frame in a different layout, a state frame that does not list this Mac, an
   unknown place value, or bytes that do not form a valid frame each get their own log line. Nothing is shown
-  in the menu for values the app does not recognize.
+  in the panel for values the app does not recognize.
 - **Storage:** the account value seen next to the Mac is kept in user defaults instead of a file. The owner id
   is read but not stored, since only the Connect card used it.
 - **Testability:** the connection logic is a plain Swift class with no Bluetooth or clock inside, so the tests

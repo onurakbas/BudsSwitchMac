@@ -6,7 +6,7 @@ import BudsProtocol
 /// Debug builds only: shows the menu panel with sample values, for the README and for checking a design
 /// change without earbuds.
 ///
-///     .build/debug/BudsSwitchMac --show-menu [light|dark] [connected|waiting|failed|away] [seconds]
+///     scripts/preview-menu.sh [light|dark] [connected|waiting|failed|away] [seconds]
 ///
 /// Liquid Glass is drawn by the window server, so an offscreen render can't show it. This puts a real
 /// window on screen, over a backdrop window of its own so the blur never picks up what else is on screen,
@@ -65,21 +65,35 @@ enum MenuRender {
         let panel = KeyPanel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // A borderless window's shadow follows its square frame, not the rounded glass inside it.
+        panel.hasShadow = false
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
-        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        effect.material = .popover
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        // A mask image, not a layer corner radius: a behind-window effect view ignores the layer's corners.
-        effect.maskImage = NSImage(size: size, flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: 18, yRadius: 18).fill()
-            return true
+        // On macOS 26 the real panel is system Liquid Glass; NSGlassEffectView is the AppKit form of it.
+        if #available(macOS 26, *) {
+            let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
+            glass.cornerRadius = 20
+            host.frame = glass.bounds
+            glass.contentView = host
+            // Inside a clear container: as the window's own content view the glass also tints the corners.
+            let container = NSView(frame: glass.frame)
+            container.wantsLayer = true
+            container.layer?.backgroundColor = .clear
+            container.addSubview(glass)
+            panel.contentView = container
+        } else {
+            let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+            effect.material = .popover
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.maskImage = NSImage(size: size, flipped: false) { rect in
+                NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
+                return true
+            }
+            host.frame = effect.bounds
+            host.autoresizingMask = [.width, .height]
+            effect.addSubview(host)
+            panel.contentView = effect
         }
-        host.frame = effect.bounds
-        host.autoresizingMask = [.width, .height]
-        effect.addSubview(host)
-        panel.contentView = effect
         // Key and active, so controls draw as they do in the real menu rather than dimmed.
         app.setActivationPolicy(.accessory)
         app.activate(ignoringOtherApps: true)

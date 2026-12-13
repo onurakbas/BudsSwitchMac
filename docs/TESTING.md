@@ -10,7 +10,7 @@ Follow the log while you go:
 tail -f ~/Library/Logs/BudsSwitchMac/budsswitch.log | grep -v DEBUG
 ```
 
-Turn on **Debug logging** in the menu first, so the full log has everything if something looks wrong. Mask
+Turn on **Debug logging** in Settings first (⌘, with the panel open), so the full log has everything if something looks wrong. Mask
 the earbuds' name, address bytes and account values before sharing it.
 
 ## 1. Start
@@ -41,7 +41,7 @@ model doesn't offer the service. With debug logging on, the next line lists the 
 | Wait 4 more seconds | `TX smep FC 0B 00 01 43 04 03 04 00 00 0B 02 1E AF CC (auto-switch flag)` and `auto-switch flag written (was: …)`, or `auto-switch flag already 2, not written` |
 | – | Within a second, an `RX smep FC 53 … 45 02 05 4C 0B …` frame and `auto-switch flag: 2`. **This confirms the earbuds took the flag** |
 | – | `state read requested`, then `battery left NN, right NN` and `left in ear, right in ear` |
-| Open the menu | Both batteries, where each earbud is, and "Auto switch: set … confirmed" |
+| Open the panel | Both batteries, where each earbud is, and "Auto switch on" |
 
 Lines that mean the model differs from what the app expects; please report them:
 
@@ -74,6 +74,6 @@ dropped as soon as the phone plays.
 
 | Do | Expect |
 |---|---|
-| Turn on **Open at login** | BudsSwitchMac appears in System Settings › General › Login Items. If macOS wants approval, the menu says so |
+| Turn on **Open at login** | BudsSwitchMac appears in System Settings › General › Login Items. If macOS wants approval, Settings says so |
 | Turn the Mac's Bluetooth off and on | `link down`, then `link up` and a new session |
 | Start the app while the earbuds are already connected | `link up` right away, then step 2 |

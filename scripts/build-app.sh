@@ -19,6 +19,7 @@ APP="$ROOT/build/BudsSwitchMac.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/BudsSwitchMac" "$APP/Contents/MacOS/BudsSwitchMac"
+"$ROOT/scripts/stamp-sdk.sh" "$APP/Contents/MacOS/BudsSwitchMac"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 

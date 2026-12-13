@@ -5,6 +5,7 @@ import BudsProtocol
 
 @main
 struct BudsSwitchApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var monitor = BudsMonitor()
 
     init() {
@@ -23,6 +24,19 @@ struct BudsSwitchApp: App {
                 .onAppear { monitor.startOnce() }
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Opening the app again (Finder, Spotlight, Launchpad) while it runs shows its Settings, as most
+    /// menu bar apps do; there is no Settings button in the panel.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        SettingsOpener.openFromAppKit()
+        return false
     }
 }
 
