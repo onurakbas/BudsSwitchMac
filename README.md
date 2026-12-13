@@ -11,7 +11,7 @@ the way Samsung's own "Auto switch" does, and the Mac stays connected.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-dark.png">
-    <img src="docs/images/menu-light.png" width="290" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
+    <img src="docs/images/menu-light.png" width="420" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
   </picture>
 </p>
 
@@ -110,12 +110,15 @@ The tests use frames captured from real earbuds: the two frames above, and BudsS
 captures. They also drive a whole connection through the four-second rule, the account value and message 113
 without any Bluetooth hardware.
 
-To check a change to the menu without earbuds, a debug build can draw the panel with sample values:
+To check a change to the menu without earbuds, a debug build can put the panel on screen with sample
+values. Liquid Glass is drawn by the window server, so this is a real window, not an offscreen render:
 
 ```sh
 swift build
-.build/debug/BudsSwitchMac --render-menu menu.png dark connected   # light|dark, connected|waiting|failed|away
+.build/debug/BudsSwitchMac --show-menu dark connected 4   # light|dark, connected|waiting|failed|away, seconds
 ```
+
+It prints the rectangle to pass to `screencapture -R` for a screenshot.
 
 [docs/TESTING.md](docs/TESTING.md) is the checklist for trying a new model or a new build on real earbuds.
 
@@ -128,7 +131,7 @@ Sources/Protocol/            pure Swift, no Bluetooth; everything here is unit t
   AutoSwitchSession.swift    what happens on one connection (port of BudsSwitch's BudsWatcher)
 Sources/BudsSwitchMac/
   Bluetooth/                 IOBluetooth: connect notifications, SDP, RFCOMM channels
-  App/                       menu bar panel, open at login, log
+  App/                       menu bar panel (Liquid Glass on macOS 26), open at login, log
 Tests/ProtocolTests/
 Support/Info.plist
 scripts/build-app.sh

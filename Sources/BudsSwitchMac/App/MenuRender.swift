@@ -3,25 +3,22 @@ import SwiftUI
 import AppKit
 import BudsProtocol
 
-/// Debug builds only: draws the menu panel with sample values into a PNG, for the README and for checking
-/// a design change without earbuds.
+/// Debug builds only: shows the menu panel with sample values, for the README and for checking a design
+/// change without earbuds.
 ///
-///     .build/debug/BudsSwitchMac --render-menu out.png [light|dark] [connected|waiting|failed|away]
+///     .build/debug/BudsSwitchMac --show-menu [light|dark] [connected|waiting|failed|away] [seconds]
+///
+/// Liquid Glass is drawn by the window server, so an offscreen render can't show it. This puts a real
+/// window on screen, over a backdrop window of its own so the blur never picks up what else is on screen,
+/// and prints the panel's window number for `screencapture -l`.
 enum MenuRender {
     static func runIfAsked() {
         let args = CommandLine.arguments
-        guard let index = args.firstIndex(of: "--render-menu"), index + 1 < args.count else { return }
-        let path = args[index + 1]
+        guard args.contains("--show-menu") else { return }
         let dark = args.contains("dark")
-        let state = sample(args.contains("waiting") ? "waiting" : args.contains("failed") ? "failed" : args.contains("away") ? "away" : "connected")
-        do {
-            try render(state: state, dark: dark, to: URL(fileURLWithPath: path))
-            print("rendered \(path)")
-            exit(0)
-        } catch {
-            FileHandle.standardError.write(Data("render failed: \(error)\n".utf8))
-            exit(1)
-        }
+        let kind = ["waiting", "failed", "away"].first(where: args.contains) ?? "connected"
+        let seconds = args.compactMap(Double.init).first ?? 3
+        show(state: sample(kind), dark: dark, seconds: seconds)
     }
 
     static func sample(_ kind: String) -> BudsViewState {
@@ -48,26 +45,69 @@ enum MenuRender {
         return state
     }
 
-    static func render(state: BudsViewState, dark: Bool, to url: URL) throws {
-        let view = MenuContent(monitor: BudsMonitor(previewState: state))
-            .background(Color(nsColor: .windowBackgroundColor))
-        let host = NSHostingView(rootView: view)
-        host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let size = host.fittingSize
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.appearance = host.appearance
-        window.contentView = host
-        host.frame = NSRect(origin: .zero, size: size)
-        host.layoutSubtreeIfNeeded()
-        // Let SwiftUI finish its first pass before drawing.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    private static func show(state: BudsViewState, dark: Bool, seconds: Double) {
+        let app = NSApplication.shared
+        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
 
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
-            throw CocoaError(.fileWriteUnknown)
+        let host = NSHostingView(rootView: MenuContent(monitor: BudsMonitor(previewState: state)))
+        let size = host.fittingSize
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let origin = NSPoint(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2)
+
+        // A colourful backdrop for the glass to sample, larger than the panel.
+        let backdropFrame = NSRect(x: origin.x - 120, y: origin.y - 120, width: size.width + 240, height: size.height + 240)
+        let backdrop = NSWindow(contentRect: backdropFrame, styleMask: [.borderless], backing: .buffered, defer: false)
+        backdrop.contentView = NSHostingView(rootView: Backdrop(dark: dark))
+        backdrop.level = .floating
+        backdrop.orderFrontRegardless()
+
+        // The panel itself: the menu material a MenuBarExtra window uses, rounded like one.
+        let panel = KeyPanel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        // A mask image, not a layer corner radius: a behind-window effect view ignores the layer's corners.
+        effect.maskImage = NSImage(size: size, flipped: false) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: 18, yRadius: 18).fill()
+            return true
         }
-        host.cacheDisplay(in: host.bounds, to: rep)
-        guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
-        try png.write(to: url)
+        host.frame = effect.bounds
+        host.autoresizingMask = [.width, .height]
+        effect.addSubview(host)
+        panel.contentView = effect
+        // Key and active, so controls draw as they do in the real menu rather than dimmed.
+        app.setActivationPolicy(.accessory)
+        app.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+
+        // The backdrop rectangle in screencapture's top-left coordinates, for `screencapture -R`.
+        let height = NSScreen.screens.first?.frame.height ?? screen.maxY
+        let r = backdropFrame.insetBy(dx: 60, dy: 60)
+        print("panel window \(panel.windowNumber) rect \(Int(r.minX)),\(Int(height - r.maxY)),\(Int(r.width)),\(Int(r.height))")
+        fflush(stdout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
+        app.run()
+    }
+}
+
+private final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+private struct Backdrop: View {
+    let dark: Bool
+
+    var body: some View {
+        LinearGradient(
+            colors: dark ? [Color(red: 0.10, green: 0.14, blue: 0.32), Color(red: 0.36, green: 0.16, blue: 0.40), Color(red: 0.05, green: 0.30, blue: 0.35)]
+                         : [Color(red: 0.55, green: 0.75, blue: 1.0), Color(red: 0.98, green: 0.72, blue: 0.62), Color(red: 0.70, green: 0.92, blue: 0.80)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 #endif
