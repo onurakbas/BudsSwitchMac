@@ -141,11 +141,11 @@ Sources/BudsSwitchMac/
   App/                       menu bar panel, Settings window, open at login, log
 Tests/ProtocolTests/
 Support/Info.plist
-Support/AppIcon.icon         app icon in Icon Composer format, compiled by actool in build-app.sh
+Support/AppIcon.icon         app icon in Icon Composer format (foreground and background layers, with a
+                             dark variant), compiled by actool in build-app.sh
 scripts/build-app.sh         builds and signs the .app
 scripts/stamp-sdk.sh         records the real SDK version in the binary (see below)
 scripts/preview-menu.sh      screenshot of the panel with sample values
-scripts/draw-icon-layers.swift  redraws the icon's artwork layers
 ```
 
 ### Why the build script stamps the SDK version

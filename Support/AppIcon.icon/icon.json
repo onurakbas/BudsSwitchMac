@@ -1,33 +1,23 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.40,0.76,1.00,1.00",
-      "display-p3:0.04,0.22,0.70,1.00"
-    ],
-    "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } }
-  },
+  "fill-specializations" : [
+    { "value" : { "solid" : "display-p3:0.20,0.50,0.85,1.00" } },
+    { "appearance" : "dark", "value" : {
+        "linear-gradient" : [ "display-p3:0.10,0.16,0.34,1.00", "display-p3:0.02,0.04,0.12,1.00" ],
+        "orientation" : { "start" : { "x" : 0.2, "y" : 0 }, "stop" : { "x" : 0.8, "y" : 1 } } } }
+  ],
   "groups" : [
     {
-      "name" : "Front earbud",
-      "layers" : [ { "name" : "bud-front", "image-name" : "bud-front.png", "glass" : true } ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.6 },
-      "translucency" : { "enabled" : true, "value" : 0.25 }
+      "name" : "Foreground",
+      "layers" : [ { "name" : "foreground", "image-name" : "foreground.png", "glass" : false } ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "translucency" : { "enabled" : false, "value" : 0 }
     },
     {
-      "name" : "Back earbud",
-      "layers" : [ { "name" : "bud-back", "image-name" : "bud-back.png", "glass" : true, "opacity" : 0.85 } ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.45 },
-      "translucency" : { "enabled" : true, "value" : 0.45 }
-    },
-    {
-      "name" : "Arrow",
-      "layers" : [ { "name" : "arrow", "image-name" : "arrow.png", "glass" : true, "opacity" : 0.9 } ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.35 },
-      "translucency" : { "enabled" : true, "value" : 0.5 }
-    },
-    {
-      "name" : "Glow",
-      "layers" : [ { "name" : "glow", "image-name" : "glow.png", "glass" : false, "blend-mode" : "soft-light" } ],
+      "name" : "Background",
+      "layers" : [ {
+        "name" : "background", "image-name" : "background.png", "glass" : false,
+        "hidden-specializations" : [ { "appearance" : "dark", "value" : true } ]
+      } ],
       "shadow" : { "kind" : "none", "opacity" : 0 },
       "translucency" : { "enabled" : false, "value" : 0 }
     }
