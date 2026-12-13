@@ -1,0 +1,165 @@
+# BudsSwitchMac
+
+A small menu bar app that keeps your Mac connected to Galaxy Buds when your Samsung phone takes the audio.
+
+Galaxy Buds can stay connected to a phone and a computer at the same time, but only if the computer has told
+them it may. Samsung phones and Galaxy Books do this behind the scenes; a Mac never does, so as soon as the phone
+starts playing, the earbuds drop the Mac. BudsSwitchMac sends the earbuds the same one-frame permission a
+Samsung phone sends, every time they connect to the Mac. After that, sound moves between the phone and the Mac
+the way Samsung's own "Auto switch" does, and the Mac stays connected.
+
+This is a macOS port of [BudsSwitch](https://github.com/furkanisikay/BudsSwitch) by Furkan IŞIKAY, which does the
+same on Windows. The protocol work, the frames and the connection logic are his; see
+[Credits](#credits).
+
+## Status
+
+- **Galaxy Buds3 (SM-R530):** tested on one pair, December 2026. The auto switch frame works: with the phone
+  and the Mac both connected, audio moved between them five times in a row and the Mac never dropped. Details
+  in [docs/BUDS3-NOTES.md](docs/BUDS3-NOTES.md).
+- **Galaxy Buds2 Pro:** the protocol was worked out on this model by BudsSwitch; not tested with this app.
+- **Other Galaxy Buds** that offer the same Bluetooth service will probably work. Reports are welcome.
+
+## Requirements
+
+- macOS 14 or later
+- Galaxy Buds paired with the Mac and with a Samsung phone
+- On the phone, in Galaxy Wearable: **Auto switch to other devices** and **Seamless earbud connection** on
+
+## Install
+
+There is no signed release yet; build it yourself (takes about a minute):
+
+```sh
+git clone https://github.com/onurakbas/BudsSwitchMac.git
+cd BudsSwitchMac
+scripts/build-app.sh
+cp -R build/BudsSwitchMac.app /Applications/
+open /Applications/BudsSwitchMac.app
+```
+
+On first launch macOS asks for Bluetooth access. The app waits for that answer before doing anything else; if
+the prompt got lost, allow BudsSwitchMac in **System Settings › Privacy & Security › Bluetooth** and open it
+again. Turn on **Open at login** in the menu to keep it running.
+
+The build is signed ad hoc, so after a rebuild macOS may ask for Bluetooth access again.
+
+## What it does
+
+When earbuds whose name contains "Buds" connect to the Mac:
+
+1. It opens the earbuds' auto switch channel, an RFCOMM service found through SDP.
+2. It listens for four seconds. If the earbuds have not said that this Mac's auto switch flag is 2, it writes
+   the flag. If it has seen a phone's account value next to the Mac before, it writes that too, as BudsSwitch
+   does.
+3. It asks the earbuds for their current values (battery, where each earbud is).
+4. It opens the earbuds' settings channel. In one case it sends one message there, described in the next
+   section.
+5. The menu shows the battery of each earbud, whether it is in an ear or in the case, which device is
+   playing, and what happened to the flag.
+
+The app does nothing while the earbuds are away: no polling, no timers. It wakes up on Bluetooth connect and
+disconnect notifications.
+
+### Everything it ever sends to the earbuds
+
+| Channel | Bytes | When |
+|---|---|---|
+| Auto switch | `FC 0B 00 01 43 04 03 04 00 00 0B 02 1E AF CC` (flag = 2) | Once per connection, unless the earbuds already reported 2 |
+| Auto switch | `FC 0E 00 01 43 04 03 07 00 00 0B 02 01 hh ll …` (flag = 2 plus the account value of a phone seen before) | At most once per connection, only if such a value is known |
+| Auto switch | `FC 06 00 01 44 00 02 9B 97 CC` (read, changes nothing) | Once per connection |
+| Settings | `FD 04 00 71 02 … DD` (message 113, "this device is a phone") | Once per connection, only when the Mac holds an account value and is the only device connected. It lets two computers share the earbuds |
+
+Nothing else can be sent. The Bluetooth layer accepts only the `Outgoing` enum in
+[`Sources/Protocol/Smep.swift`](Sources/Protocol/Smep.swift), and these four cases are all it has. Settings
+such as noise control, EQ or touch controls are not part of this version.
+
+The flag lives in the earbuds' memory and is cleared when they power down in their case, which is why it is
+written again on every connection.
+
+## Log
+
+`~/Library/Logs/BudsSwitchMac/budsswitch.log`, rotated to `budsswitch.1.log` at 5 MB. **Show Log** in the menu
+opens the folder.
+
+- Always written: every frame on the auto switch channel in hex, both directions (`RX smep`, `TX smep`),
+  connection events, and changes to the flag, battery, earbud places and audio owner.
+- With **Debug logging** on, also written: raw Bluetooth chunks, every settings channel frame, a decoded line per
+  frame, and every message or property the app does not understand (lines start with `DEBUG`).
+
+The log contains your earbuds' name, the last bytes of Bluetooth addresses and an account value. Mask them
+before posting the log anywhere public.
+
+## Building and testing
+
+```sh
+swift test               # protocol and connection logic tests
+swift build              # debug build
+scripts/build-app.sh     # build/BudsSwitchMac.app, release, signed ad hoc
+UNIVERSAL=1 scripts/build-app.sh   # arm64 + x86_64
+```
+
+The tests use frames captured from real earbuds: the two frames above, and BudsSwitch's sanitized Buds2 Pro
+captures. They also drive a whole connection through the four-second rule, the account value and message 113
+without any Bluetooth hardware.
+
+[docs/TESTING.md](docs/TESTING.md) is the checklist for trying a new model or a new build on real earbuds.
+
+## How it is organized
+
+```
+Sources/Protocol/            pure Swift, no Bluetooth; everything here is unit tested
+  Frame.swift                framing, CRC-16, receive buffer, hex
+  Smep.swift                 auto switch messages, state and property parsing, what may be sent
+  AutoSwitchSession.swift    what happens on one connection (port of BudsSwitch's BudsWatcher)
+Sources/BudsSwitchMac/
+  Bluetooth/                 IOBluetooth: connect notifications, SDP, RFCOMM channels
+  App/                       menu bar UI, open at login, log
+Tests/ProtocolTests/
+Support/Info.plist
+scripts/build-app.sh
+```
+
+The app is not sandboxed, so it needs no Bluetooth entitlement. If you turn the sandbox on, add
+`com.apple.security.device.bluetooth`.
+
+## Differences from BudsSwitch
+
+BudsSwitch is a full Windows app. This port covers only the part that keeps the computer connected, plus a
+small status menu.
+
+- **Not included:** the settings window (noise control, EQ, touch controls, fit test, find my earbuds), the
+  "Connect" card that offers nearby earbuds, the connection history, battery notifications, and asking the
+  earbuds over to this computer.
+- **Bluetooth:** IOBluetooth instead of Winsock. The RFCOMM channel number comes from an SDP lookup, and
+  writes are split to the channel's MTU.
+- **Settings channel:** opened as in BudsSwitch, so message 113 can be sent, but nothing that arrives there is
+  parsed.
+- **Logging:** BudsSwitch logs summaries and leaves long values out. This app logs every auto switch frame in
+  full, because it was written to find out how a new model behaves.
+- **Unknown layouts:** a state frame in a different layout, a state frame that does not list this Mac, an
+  unknown place value, or bytes that do not form a valid frame each get their own log line. Nothing is shown
+  in the menu for values the app does not recognize.
+- **Storage:** the account value seen next to the Mac is kept in user defaults instead of a file. The owner id
+  is read but not stored, since only the Connect card used it.
+- **Testability:** the connection logic is a plain Swift class with no Bluetooth or clock inside, so the tests
+  can drive it event by event.
+
+## Credits
+
+- [BudsSwitch](https://github.com/furkanisikay/BudsSwitch) by Furkan IŞIKAY (AGPL-3.0): the protocol notes, the
+  frames, the connection logic and the test captures this app is built on.
+- [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) by Tim Schneeberger (GPL-3.0): message and
+  model definitions, and notes on RFCOMM quirks on macOS. No code was copied.
+- [galaxy-buds-multipoint](https://github.com/id6917824/galaxy-buds-multipoint) (MIT): how long the flag lasts,
+  and how IOBluetooth behaves with Galaxy Buds.
+
+Not affiliated with or endorsed by Samsung. Galaxy Buds is a trademark of Samsung Electronics.
+
+## License
+
+Copyright (C) 2026 onurakbas. macOS port of BudsSwitch, Copyright (C) 2026 Furkan IŞIKAY.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License as published by the Free Software Foundation, version 3. It comes with no warranty. See
+[LICENSE](LICENSE).
