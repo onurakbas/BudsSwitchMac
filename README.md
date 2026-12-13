@@ -8,6 +8,13 @@ starts playing, the earbuds drop the Mac. BudsSwitchMac sends the earbuds the sa
 Samsung phone sends, every time they connect to the Mac. After that, sound moves between the phone and the Mac
 the way Samsung's own "Auto switch" does, and the Mac stays connected.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-dark.png">
+    <img src="docs/images/menu-light.png" width="290" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
+  </picture>
+</p>
+
 This is a macOS port of [BudsSwitch](https://github.com/furkanisikay/BudsSwitch) by Furkan IŞIKAY, which does the
 same on Windows. The protocol work, the frames and the connection logic are his; see
 [Credits](#credits).
@@ -103,6 +110,13 @@ The tests use frames captured from real earbuds: the two frames above, and BudsS
 captures. They also drive a whole connection through the four-second rule, the account value and message 113
 without any Bluetooth hardware.
 
+To check a change to the menu without earbuds, a debug build can draw the panel with sample values:
+
+```sh
+swift build
+.build/debug/BudsSwitchMac --render-menu menu.png dark connected   # light|dark, connected|waiting|failed|away
+```
+
 [docs/TESTING.md](docs/TESTING.md) is the checklist for trying a new model or a new build on real earbuds.
 
 ## How it is organized
@@ -114,7 +128,7 @@ Sources/Protocol/            pure Swift, no Bluetooth; everything here is unit t
   AutoSwitchSession.swift    what happens on one connection (port of BudsSwitch's BudsWatcher)
 Sources/BudsSwitchMac/
   Bluetooth/                 IOBluetooth: connect notifications, SDP, RFCOMM channels
-  App/                       menu bar UI, open at login, log
+  App/                       menu bar panel, open at login, log
 Tests/ProtocolTests/
 Support/Info.plist
 scripts/build-app.sh

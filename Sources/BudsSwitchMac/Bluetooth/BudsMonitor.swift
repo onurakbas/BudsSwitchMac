@@ -37,6 +37,18 @@ struct BudsViewState: Equatable {
 final class BudsMonitor: NSObject, ObservableObject {
     @Published private(set) var state = BudsViewState()
 
+    override init() {
+        super.init()
+    }
+
+    #if DEBUG
+    /// A monitor that never touches Bluetooth and shows a fixed state; used to render the menu.
+    init(previewState: BudsViewState) {
+        super.init()
+        state = previewState
+    }
+    #endif
+
     private static let nameHint = "buds"
     // Values from BudsSwitch's BudsWatcher: the channel is not always ready the moment the link comes up.
     private static let connectDelay: TimeInterval = 1.5
