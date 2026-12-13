@@ -56,7 +56,8 @@ playing, and whether auto switch is on. Hover over the auto switch line for when
 
 The panel has nothing to configure. To open **Settings**, press ⌘, while the panel is open, or open
 BudsSwitchMac again from Finder, Spotlight or Launchpad while it is running. Settings has Open at login,
-Debug logging, the log file, and Quit. ⌘Q in the panel quits too.
+Show in Dock, Debug logging, the log file, and Quit. With Show in Dock on, the app also gets a Dock icon
+you can keep in the Dock; clicking it opens Settings. ⌘Q in the panel quits too.
 
 The build is signed ad hoc, so after a rebuild macOS may ask for Bluetooth access again.
 

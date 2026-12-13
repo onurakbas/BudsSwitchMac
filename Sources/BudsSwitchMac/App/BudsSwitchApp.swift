@@ -9,8 +9,8 @@ struct BudsSwitchApp: App {
     @StateObject private var monitor = BudsMonitor()
 
     init() {
-        // LSUIElement keeps the bundled app out of the Dock; this does the same for `swift run`.
-        NSApplication.shared.setActivationPolicy(.accessory)
+        // LSUIElement keeps the app out of the Dock until it is told otherwise; Show in Dock overrides it.
+        DockIcon.apply(DockIcon.isShown)
         #if DEBUG
         MenuRender.runIfAsked()
         #endif
@@ -31,9 +31,23 @@ struct BudsSwitchApp: App {
     }
 }
 
+/// The "Show in Dock" setting. Off by default: the app lives in the menu bar. On, it is a regular app
+/// with a Dock icon that can be kept in the Dock; clicking that icon opens Settings.
+enum DockIcon {
+    static let key = "showInDock"
+
+    static var isShown: Bool { UserDefaults.standard.bool(forKey: key) }
+
+    static func apply(_ show: Bool) {
+        NSApplication.shared.setActivationPolicy(show ? .regular : .accessory)
+        // Switching to accessory hides the app's windows along with the Dock icon; bring Settings back.
+        if !show { DispatchQueue.main.async { NSApplication.shared.activate(ignoringOtherApps: true) } }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Opening the app again (Finder, Spotlight, Launchpad) while it runs shows its Settings, as most
-    /// menu bar apps do; there is no Settings button in the panel.
+    /// Opening the app again (Finder, Spotlight, Launchpad, or its Dock icon) while it runs shows its
+    /// Settings, as most menu bar apps do; there is no Settings button in the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         SettingsOpener.openFromAppKit()
         return false

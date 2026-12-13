@@ -5,6 +5,7 @@ import AppKit
 struct SettingsView: View {
     @StateObject private var login = LaunchAtLogin()
     @AppStorage(AppLog.debugKey) private var debug = false
+    @AppStorage(DockIcon.key) private var showInDock = false
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -17,6 +18,11 @@ struct SettingsView: View {
                 if let note = login.note {
                     Text(note).font(.callout).foregroundStyle(.secondary)
                 }
+                Toggle(isOn: $showInDock) {
+                    Text("Show in Dock")
+                    Text("Right-click the icon and choose Options › Keep in Dock to keep it there. Clicking it opens Settings.")
+                }
+                .onChange(of: showInDock) { _, show in DockIcon.apply(show) }
             }
 
             Section {
