@@ -34,6 +34,7 @@ struct FrameTests {
         #expect(Hex.string(Smep.playbackFrame(playing: true)) == "FC 0B 00 01 43 04 03 04 00 00 0C 01 EA 06 CC")
         #expect(Hex.string(Smep.playbackFrame(playing: false)) == "FC 0B 00 01 43 04 03 04 00 00 0C 02 89 36 CC")
         #expect(Outgoing.playback(playing: true).channel == .smep)
+        #expect(Hex.string(Smep.takeAudioFrame) == "FC 04 00 01 71 87 5D CC")
     }
 
     @Test func readStatesFrame_bytes_areAReadOfProperty0200() {

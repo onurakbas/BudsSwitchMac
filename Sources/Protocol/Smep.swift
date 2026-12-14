@@ -127,6 +127,13 @@ public enum Smep {
 
     static let playbackKey: UInt8 = 0x0C
 
+    /// Message 0x71 with no payload. Captured from a Samsung phone on Buds3: sent 90 to 230 ms before its
+    /// playback frame when another device was playing, and never when nothing was. Taken to be a request
+    /// to interrupt the device that has the audio; without it the earbuds keep that device.
+    public static let takeAudioFrame: [UInt8] = frame(type: typeTakeAudio, payload: [])
+
+    static let typeTakeAudio: UInt8 = 0x71
+
     /// Asks the earbuds for their current values. It changes nothing in them.
     public static let readStatesFrame: [UInt8] = frame(type: typeRead, payload: [0x00, 0x02])
 
@@ -341,6 +348,8 @@ public enum Outgoing: Equatable, Sendable {
     case deviceClassPhone
     /// SMEP: MDE key 0x0C, this Mac started or stopped playing, as a Samsung phone announces it.
     case playback(playing: Bool)
+    /// SMEP: message 0x71, sent before `playback(playing: true)` when another device has the audio.
+    case takeAudio
 
     public var bytes: [UInt8] {
         switch self {
@@ -349,6 +358,7 @@ public enum Outgoing: Equatable, Sendable {
         case .readStates: Smep.readStatesFrame
         case .deviceClassPhone: SettingsChannel.frame(message: SettingsChannel.messageDeviceClass, payload: [SettingsChannel.classPhone])
         case .playback(let playing): Smep.playbackFrame(playing: playing)
+        case .takeAudio: Smep.takeAudioFrame
         }
     }
 
@@ -363,6 +373,7 @@ public enum Outgoing: Equatable, Sendable {
         case .readStates: "state read request"
         case .deviceClassPhone: "device class phone (msg 113)"
         case .playback(let playing): playing ? "playback started" : "playback stopped"
+        case .takeAudio: "take the audio"
         }
     }
 }

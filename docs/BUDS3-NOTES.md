@@ -47,7 +47,14 @@ bytes are left out on purpose.
   The earbuds hand the phone the audio about 0.4 s later. The app now sends the same two frames when this Mac
   starts and stops playing (Settings › Take the audio when this Mac plays). With the phone paused, the audio
   then moved to the Mac 0.02 to 0.07 s after the frame, and the earbuds sent no Pause (two tries out of two).
-  With the phone still playing, the earbuds paused the Mac and kept the phone, frame or not (two out of two).
+  With the phone still playing, that frame alone was not enough: the earbuds paused the Mac and kept the
+  phone (two out of two).
+- **Taking the audio from a device that is playing.** A second capture, with the phone taking the audio
+  from the Mac while the Mac played, showed one more frame 90 to 230 ms before `0C 01`:
+  `FC 04 xx 01 71 87 5D CC`, message `0x71` with no payload. The phone never sent it when nothing else was
+  playing. The app sends it before `0C 01` when the earbuds say another device has the audio. With it, the
+  audio moved from a playing phone to the Mac 0.3 s after the Mac started, and the Mac got no Pause (three out
+  of three). The earbuds then paused the phone, as they do between Samsung devices.
 - With a phone, a tablet and the Mac, the earbuds still held two links. The Mac kept the first slot with the
   flag at 2 the whole time; the second went to the phone or the tablet, whichever Samsung's own switching
   picked, each under its own address. The Mac's link never went down.

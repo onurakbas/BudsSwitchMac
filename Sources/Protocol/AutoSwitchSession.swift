@@ -210,6 +210,10 @@ public final class AutoSwitchSession {
     public func playbackChanged(playing: Bool) {
         guard written, announcedPlaying != playing else { return }
         announcedPlaying = playing
+        // A phone taking the audio from a device that is playing asks first (message 0x71).
+        if playing, ownsAudio == false {
+            _ = send(.takeAudio, done: "asked the earbuds for the audio", failed: "audio request NOT sent")
+        }
         _ = send(.playback(playing: playing), done: playing ? "told the earbuds this Mac is playing" : "told the earbuds this Mac stopped",
                  failed: "playback state NOT sent")
     }

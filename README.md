@@ -88,10 +88,11 @@ disconnect notifications.
 | Auto switch | `FC 0E 00 01 43 04 03 07 00 00 0B 02 01 hh ll …` (flag = 2 plus the account value of a phone seen before) | At most once per connection, only if such a value is known |
 | Auto switch | `FC 06 00 01 44 00 02 9B 97 CC` (read, changes nothing) | Once per connection |
 | Auto switch | `FC 0B 00 01 43 04 03 04 00 00 0C 01 EA 06 CC` / `… 0C 02 89 36 CC` (this Mac started / stopped playing) | When the Mac starts or stops playing to the earbuds. Captured from a Samsung phone, which sends the same on every play and pause; without it the earbuds pause the Mac before handing it the audio. Off with **Take the audio when this Mac plays** |
+| Auto switch | `FC 04 00 01 71 87 5D CC` (message 0x71, "let me have the audio") | Just before "started playing", only when the earbuds say another device has the audio. Captured from a Samsung phone. Off with the same switch |
 | Settings | `FD 04 00 71 02 … DD` (message 113, "this device is a phone") | Once per connection, only when the Mac holds an account value and is the only device connected. It lets two computers share the earbuds |
 
 Nothing else can be sent. The Bluetooth layer accepts only the `Outgoing` enum in
-[`Sources/Protocol/Smep.swift`](Sources/Protocol/Smep.swift), and these five cases are all it has. Settings
+[`Sources/Protocol/Smep.swift`](Sources/Protocol/Smep.swift), and these six cases are all it has. Settings
 such as noise control, EQ or touch controls are not part of this version.
 
 Outside the earbuds, the app sends one thing: a Play command to the Mac's Now Playing app (through
@@ -179,8 +180,9 @@ small status menu.
   earbuds over to this computer.
 - **Bluetooth:** IOBluetooth instead of Winsock. The RFCOMM channel number comes from an SDP lookup, and
   writes are split to the channel's MTU.
-- **Playback:** this app also tells the earbuds when the Mac starts and stops playing, a message found in a
-  capture of a Samsung phone. BudsSwitch doesn't send it.
+- **Playback:** this app also tells the earbuds when the Mac starts and stops playing, and asks for the audio
+  when another device has it, with two messages found in a capture of a Samsung phone. So the Mac can take the
+  audio from a phone that is playing, as a Samsung tablet can. BudsSwitch doesn't send either.
 - **Settings channel:** opened as in BudsSwitch, so message 113 can be sent, but nothing that arrives there is
   parsed.
 - **Logging:** BudsSwitch logs summaries and leaves long values out. This app logs every auto switch frame in

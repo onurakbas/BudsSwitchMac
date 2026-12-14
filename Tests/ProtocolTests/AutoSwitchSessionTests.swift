@@ -35,6 +35,16 @@ struct AutoSwitchSessionTests {
         #expect(io.sent == [.playback(playing: true), .playback(playing: false)])
     }
 
+    @Test func playback_whileAnotherDeviceHasTheAudio_asksForItFirst() {
+        let io = RecordingIO()
+        let s = session(io)
+        s.received(Samples.bytes(Samples.statePhoneOwnsAudio))
+        s.settleElapsed()
+        io.sent = []
+        s.playbackChanged(playing: true)
+        #expect(io.sent == [.takeAudio, .playback(playing: true)])
+    }
+
     @Test func nothingIsSentBeforeTheFourSeconds() {
         let io = RecordingIO()
         let s = session(io)
