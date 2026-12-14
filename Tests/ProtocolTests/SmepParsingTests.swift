@@ -73,6 +73,15 @@ struct SmepParsingTests {
         #expect(!worn.set(id: 0x0209, value: 0xFF) && worn.batteryRight == nil)
     }
 
+    @Test func caseBattery_255MeansUnknown() {
+        var worn = BudsProperties()
+        #expect(worn.set(id: 0x020A, value: 94) && worn.caseBattery == 94)
+        #expect(worn.set(id: 0x020A, value: 0xFF) && worn.caseBattery == nil)
+        let again = worn.set(id: 0x020A, value: 0xFF)
+        #expect(!again)
+        #expect(worn.set(id: 0x020A, value: 27) && worn.caseBattery == 27)
+    }
+
     @Test func noiseControl_ambientOnThenOff() {
         var worn = BudsProperties()
         #expect(Smep.readProperties(Smep.frame(type: 0x45, payload: [0x0C, 0x02, 0x01, 0, 0x0D, 0x02, 0x01, 1]), into: &worn))

@@ -21,6 +21,7 @@ struct BudsViewState: Equatable {
     var phase: Phase = .noBuds
     var batteryLeft: Int?
     var batteryRight: Int?
+    var batteryCase: Int?
     /// Only places seen on real earbuds (1–4); anything else is left out.
     var placeLeft: Int?
     var placeRight: Int?
@@ -195,6 +196,7 @@ final class BudsMonitor: NSObject, ObservableObject {
             $0.phase = connection.smepOpen ? .open : .opening
             $0.batteryLeft = props.batteryLeft
             $0.batteryRight = props.batteryRight
+            $0.batteryCase = props.caseBattery
             $0.placeLeft = props.placeLeft.flatMap { BudsProperties.knownPlaces.contains($0) ? $0 : nil }
             $0.placeRight = props.placeRight.flatMap { BudsProperties.knownPlaces.contains($0) ? $0 : nil }
             $0.flag = session.flag

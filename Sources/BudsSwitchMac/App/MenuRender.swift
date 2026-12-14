@@ -25,6 +25,7 @@ enum MenuRender {
         var state = BudsViewState(name: "Galaxy Buds3", phase: .open)
         state.batteryLeft = 92
         state.batteryRight = 18
+        state.batteryCase = 64
         state.placeLeft = BudsProperties.placeInEar
         state.placeRight = BudsProperties.placeInOpenCase
         state.connectedDevices = 2

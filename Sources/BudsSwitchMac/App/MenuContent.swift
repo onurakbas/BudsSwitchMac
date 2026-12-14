@@ -28,12 +28,15 @@ struct MenuContent: View {
             header.reveal(revealed, step: 0, motion: motion)
 
             if state.phase == .open {
-                HStack(spacing: 18) {
+                HStack(spacing: 14) {
                     EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft, filled: revealed, motion: motion)
                     EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight, filled: revealed, motion: motion)
+                    if let charge = state.batteryCase {
+                        EarbudGauge(side: "C", level: charge, place: nil, caption: "Case", filled: revealed, motion: motion)
+                    }
                     Spacer(minLength: 0)
                 }
-                .reveal(revealed, step: 1, motion: motion)
+                .reveal(revealed, step: 1, motion: motion, blur: false)
                 AutoSwitchLine(state: state).reveal(revealed, step: 2, motion: motion)
             }
         }
@@ -103,6 +106,8 @@ private struct EarbudGauge: View {
     let side: String
     let level: Int?
     let place: Int?
+    /// Shown under the percentage when there is no place to show.
+    var caption: String?
     /// Drawn empty until the panel's reveal starts, then filled up to the level.
     var filled = true
     var motion = true
@@ -111,6 +116,7 @@ private struct EarbudGauge: View {
         HStack(spacing: 7) {
             ZStack {
                 Circle().stroke(.quaternary, lineWidth: 3)
+                    .animation(nil, value: filled)
                 Circle()
                     .trim(from: 0, to: filled ? CGFloat(min(level ?? 0, 100)) / 100 : 0)
                     .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -120,18 +126,21 @@ private struct EarbudGauge: View {
                 Text(side).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
             }
             .frame(width: 24, height: 24)
+            // Track and charge grow as one piece, with a little give, so the charge never leaves the track.
+            .scaleEffect(filled ? 1 : 0.55)
+            .animation(motion && filled ? .spring(response: 0.5, dampingFraction: 0.62).delay(0.06) : nil, value: filled)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(level.map { "\($0)%" } ?? "–")
                     .font(.callout.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())
-                if let placeName {
+                if let placeName = placeName ?? caption {
                     Text(placeName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(side == "L" ? "Left" : "Right") earbud, \(level.map { "\($0) percent" } ?? "battery unknown")\(placeName.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(side == "C" ? "Case" : side == "L" ? "Left earbud" : "Right earbud"), \(level.map { "\($0) percent" } ?? "battery unknown")\(placeName.map { ", \($0)" } ?? "")")
     }
 
     private var color: Color {
@@ -175,17 +184,16 @@ private struct AutoSwitchLine: View {
     }
 
     private var status: (text: String, detail: String, symbol: String, color: Color, isGood: Bool) {
-        let devices = state.connectedDevices.map { $0 == 1 ? "Only this Mac is connected." : "\($0) devices connected." } ?? ""
         switch state.flagOutcome {
         case .waiting:
             return ("Checking auto switch…", "Listening to the earbuds for a few seconds.", "ellipsis", .secondary, false)
         case .alreadySet:
-            return ("Auto switch on", "The earbuds already allowed this Mac. \(devices)", "checkmark.circle.fill", .green, true)
+            return ("Auto switch on", "The earbuds already allowed this Mac.", "checkmark.circle.fill", .green, true)
         case .written(let previous):
             if state.flag == Smep.autoSwitchEnabled {
                 let time = state.flagWrittenAt.map { " at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
                 let was = previous.map { " (was \($0))" } ?? ""
-                return ("Auto switch on", "Turned on\(time)\(was). \(devices)", "checkmark.circle.fill", .green, true)
+                return ("Auto switch on", "Turned on\(time)\(was).", "checkmark.circle.fill", .green, true)
             }
             return ("Auto switch sent", "Waiting for the earbuds to confirm.", "clock", .orange, false)
         case .writeFailed:
@@ -203,8 +211,8 @@ enum PanelMotion {
 
 private extension View {
     /// Fades and lifts a row into place, each step a little after the one above it.
-    func reveal(_ shown: Bool, step: Int, motion: Bool) -> some View {
-        modifier(RevealStep(shown: shown, step: step, motion: motion))
+    func reveal(_ shown: Bool, step: Int, motion: Bool, blur: Bool = true) -> some View {
+        modifier(RevealStep(shown: shown, step: step, motion: motion, blur: blur))
     }
 }
 
@@ -212,12 +220,14 @@ private struct RevealStep: ViewModifier {
     let shown: Bool
     let step: Int
     let motion: Bool
+    /// Off for the battery rings: blurred, the thin coloured arc bleeds past its grey track.
+    let blur: Bool
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 6)
-            .blur(radius: shown ? 0 : 3)
+            .blur(radius: shown || !blur ? 0 : 3)
             .animation(
                 motion && shown ? PanelMotion.settle.delay(Double(step) * 0.055) : nil,
                 value: shown)

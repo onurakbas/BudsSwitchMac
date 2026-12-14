@@ -28,6 +28,9 @@ public struct HostState: Equatable, Sendable {
 public struct BudsProperties: Equatable, Sendable {
     public private(set) var batteryLeft: Int?
     public private(set) var batteryRight: Int?
+    /// The case's charge. The earbuds send 255 when they can't reach the case (seen on Buds3 with the
+    /// earbuds out and the lid closed), so anything above 100 counts as unknown.
+    public private(set) var caseBattery: Int?
     public private(set) var connectedDevices: Int?
     /// Where each earbud is: one of the `place*` values, or a number nobody has seen yet.
     public private(set) var placeLeft: Int?
@@ -51,7 +54,7 @@ public struct BudsProperties: Equatable, Sendable {
     /// Ids this app reads; any other id is "unknown" for the debug log.
     public static let readIds: Set<Int> = [
         propertyPlaceLeft, propertyPlaceRight, propertyBatteryLeft, propertyBatteryRight,
-        propertyNoiseCancelling, propertyAmbient, propertyConnectedDevices,
+        propertyCaseBattery, propertyNoiseCancelling, propertyAmbient, propertyConnectedDevices,
     ]
     static let maxBatteryPercent = 100
 
@@ -67,6 +70,8 @@ public struct BudsProperties: Equatable, Sendable {
             batteryLeft = level
         case Self.propertyBatteryRight where Int(value) <= Self.maxBatteryPercent && level != batteryRight:
             batteryRight = level
+        case Self.propertyCaseBattery where (Int(value) <= Self.maxBatteryPercent ? level : nil) != caseBattery:
+            caseBattery = Int(value) <= Self.maxBatteryPercent ? level : nil
         case Self.propertyConnectedDevices where Int(value) != connectedDevices:
             connectedDevices = Int(value)
         case Self.propertyPlaceLeft where Int(value) != placeLeft:
