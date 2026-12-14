@@ -6,6 +6,7 @@ struct SettingsView: View {
     @StateObject private var login = LaunchAtLogin()
     @AppStorage(AppLog.debugKey) private var debug = false
     @AppStorage(DockIcon.key) private var showInDock = false
+    @AppStorage(PlaybackResume.enabledKey) private var resumeAfterSwitch = true
     @AppStorage(PanelMotion.fadeKey) private var animateFade = true
     @AppStorage(PanelMotion.revealKey) private var animateRows = true
     @AppStorage(PanelMotion.ringsKey) private var animateRings = true
@@ -27,6 +28,10 @@ struct SettingsView: View {
                     Text("Right-click the icon and choose Options › Keep in Dock to keep it there. Clicking it opens Settings.")
                 }
                 .onChange(of: showInDock) { _, show in DockIcon.apply(show) }
+                Toggle(isOn: $resumeAfterSwitch) {
+                    Text("Keep playing after a switch")
+                    Text("When the earbuds pause this Mac as they take the audio from another device, start playing again.")
+                }
             }
 
             Section {

@@ -32,6 +32,17 @@ bytes are left out on purpose.
   link never went down.
 - After 90 seconds in the closed case, the earbuds came back to the Mac and the phone together. The app wrote
   the flag again, and the Mac stayed connected while the phone had the audio.
+- **The earbuds pause the Mac when it takes the audio** (2026-12-14, macOS system log next to the app's log).
+  If the phone had the audio in the last few seconds and the Mac starts playing, the earbuds send the Mac an
+  AVRCP Pause about 0.6 s later, then hand it the audio 1 to 1.5 s after that. The player stays paused until
+  play is pressed again. Seen four times out of four; the one time the phone had been quiet for minutes the
+  audio moved at once with no pause. When the phone was still playing, the earbuds paused the Mac and kept the
+  phone. Samsung devices presumably claim the audio another way first; that message is not known. The app
+  sends the Now Playing app a Play command (MediaRemote) when the hand-over comes within 4 s of the Mac
+  starting to play; Settings › Keep playing after a switch turns this off.
+- With a phone, a tablet and the Mac, the earbuds still held two links. The Mac kept the first slot with the
+  flag at 2 the whole time; the second went to the phone or the tablet, whichever Samsung's own switching
+  picked, each under its own address. The Mac's link never went down.
 - Without the app (not tested here) the Mac is dropped as soon as the phone plays. That is the behavior
   BudsSwitch and galaxy-buds-multipoint describe.
 

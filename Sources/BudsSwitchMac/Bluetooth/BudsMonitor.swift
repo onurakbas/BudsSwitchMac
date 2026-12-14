@@ -69,6 +69,7 @@ final class BudsMonitor: NSObject, ObservableObject {
     private var attempt = 0
     private var hostTail: UInt16?
     private var flagWrittenAt: Date?
+    private var playbackResume: PlaybackResume?
 
     func start() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -157,6 +158,7 @@ final class BudsMonitor: NSObject, ObservableObject {
         let connection = BudsConnection(device: device, hostTail: hostTail)
         self.connection = connection
         flagWrittenAt = nil
+        playbackResume = device.addressString.map { PlaybackResume(address: $0, name: device.name ?? "earbuds") }
         connection.onChange = { [weak self, weak connection] in
             guard let self, let connection, self.connection === connection else { return }
             self.refresh(from: connection)
@@ -170,6 +172,7 @@ final class BudsMonitor: NSObject, ObservableObject {
 
     private func connectionClosed(_ connection: BudsConnection, wasOpen: Bool) {
         self.connection = nil
+        playbackResume = nil
         let device = connection.device
         guard linkUp.contains(Self.key(device)) else {
             update { $0 = BudsViewState(name: device.name, phase: .notConnected) }
@@ -196,6 +199,7 @@ final class BudsMonitor: NSObject, ObservableObject {
         let session = connection.session!
         if case .written = session.flagOutcome, flagWrittenAt == nil { flagWrittenAt = Date() }
         let props = session.properties
+        if state.ownsAudio == false, session.ownsAudio == true { playbackResume?.audioMovedHere() }
         update {
             $0.name = connection.name
             $0.phase = connection.smepOpen ? .open : .opening

@@ -1,0 +1,141 @@
+import Foundation
+import CoreAudio
+
+/// Undoes the pause the earbuds send when this Mac starts playing while another device had the audio.
+///
+/// Seen on Buds3 (docs/BUDS3-NOTES.md): when the phone held the audio a few seconds earlier and the Mac
+/// starts playing, the earbuds send the Mac an AVRCP Pause about 0.6 s later, then hand it the audio
+/// anyway about a second after that. The player stays paused. Samsung devices presumably claim the audio
+/// some other way first; that message isn't known, so nothing new is written to the earbuds. Instead, when
+/// the earbuds hand this Mac the audio within a few seconds of the Mac starting to play, the Now Playing app
+/// gets a Play command. Play, not play/pause: a player that is already playing is left alone.
+final class PlaybackResume {
+    static let enabledKey = "resumeAfterSwitch"
+    /// How soon after the Mac starts playing the hand-over must come. Seen: 0.3 to 2.1 s.
+    static let window: TimeInterval = 4
+
+    private let uidPrefix: String
+    private let name: String
+    private var device: AudioObjectID?
+    private var startedAt: Date?
+    private var devicesListener: AudioObjectPropertyListenerBlock?
+    private var runningListener: AudioObjectPropertyListenerBlock?
+
+    private static var enabled: Bool {
+        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+    }
+
+    /// `address` is the earbuds' Bluetooth address; CoreAudio names their output device after it.
+    init(address: String, name: String) {
+        uidPrefix = address.uppercased().replacingOccurrences(of: ":", with: "-") + ":output"
+        self.name = name
+        var devices = Self.address(kAudioHardwarePropertyDevices)
+        // The earbuds' output device can appear a moment after the link; look again whenever the list changes.
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.attach() }
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, .main, listener)
+        devicesListener = listener
+        attach()
+    }
+
+    deinit {
+        var devices = Self.address(kAudioHardwarePropertyDevices)
+        if let devicesListener {
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, .main, devicesListener)
+        }
+        detach()
+    }
+
+    /// Call when the earbuds report that this Mac now has the audio, after another device had it.
+    func audioMovedHere() {
+        guard let startedAt else { return }
+        let elapsed = Date().timeIntervalSince(startedAt)
+        guard elapsed <= Self.window else { return }
+        self.startedAt = nil
+        guard Self.enabled else {
+            AppLog.shared.write("\(name): this Mac got the audio \(Self.seconds(elapsed)) after it started playing; resuming is off")
+            return
+        }
+        let sent = MediaCommand.play()
+        AppLog.shared.write("\(name): this Mac got the audio \(Self.seconds(elapsed)) after it started playing; "
+                            + (sent ? "sent Play in case the earbuds paused it" : "couldn't send Play"))
+    }
+
+    // MARK: CoreAudio
+
+    private func attach() {
+        guard let found = findDevice() else {
+            detach()
+            return
+        }
+        guard found != device else { return }
+        detach()
+        device = found
+        var running = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.runningChanged() }
+        AudioObjectAddPropertyListenerBlock(found, &running, .main, listener)
+        runningListener = listener
+    }
+
+    private func detach() {
+        if let device, let runningListener {
+            var running = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+            AudioObjectRemovePropertyListenerBlock(device, &running, .main, runningListener)
+        }
+        device = nil
+        runningListener = nil
+    }
+
+    private func runningChanged() {
+        guard let device else { return }
+        var running = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &running, 0, nil, &size, &value) == noErr else { return }
+        if value != 0 {
+            startedAt = Date()
+            AppLog.shared.debug("\(name): this Mac started playing to the earbuds")
+        }
+    }
+
+    private func findDevice() -> AudioObjectID? {
+        var devices = Self.address(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &devices, 0, nil, &size) == noErr, size > 0 else { return nil }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &devices, 0, nil, &size, &ids) == noErr else { return nil }
+        return ids.first { id in
+            var uidAddress = Self.address(kAudioDevicePropertyDeviceUID)
+            var uid: Unmanaged<CFString>?
+            var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(id, &uidAddress, 0, nil, &uidSize, &uid) == noErr,
+                  let text = uid?.takeRetainedValue() as String? else { return false }
+            return text.uppercased() == uidPrefix
+        }
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private static func seconds(_ value: TimeInterval) -> String {
+        String(format: "%.1f s", value)
+    }
+}
+
+/// Sends a command to the Now Playing app through MediaRemote, the private framework behind the
+/// system's media keys and Now Playing controls. Loaded at run time; if it is missing, nothing is sent.
+enum MediaCommand {
+    private typealias Send = @convention(c) (UInt32, CFDictionary?) -> Bool
+    private static let commandPlay: UInt32 = 0
+
+    private static let send: Send? = {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
+              let symbol = dlsym(handle, "MRMediaRemoteSendCommand") else { return nil }
+        return unsafeBitCast(symbol, to: Send.self)
+    }()
+
+    static func play() -> Bool {
+        send?(commandPlay, nil) ?? false
+    }
+}
