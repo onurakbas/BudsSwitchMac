@@ -43,10 +43,10 @@ struct MenuContent: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(width: 272, alignment: .leading)
-        .scaleEffect(revealed ? 1 : 0.97, anchor: .top)
+        .scaleEffect(revealed ? 1 : 0.96, anchor: .top)
         .animation(motion ? .smooth(duration: 0.3) : nil, value: state)
         .background(shortcuts)
-        .background(PanelVisibility { open in setRevealed(open) })
+        .background(PanelVisibility(fades: motion) { open in setRevealed(open) })
     }
 
     /// Opening plays the reveal from the start; closing resets it out of sight, so the next open plays it again.
@@ -206,7 +206,9 @@ private struct AutoSwitchLine: View {
 enum PanelMotion {
     static let key = "panelAnimations"
     /// Critically damped: rows settle into place without bouncing past it.
-    static let settle = Animation.spring(response: 0.42, dampingFraction: 1)
+    static let settle = Animation.spring(response: 0.55, dampingFraction: 1)
+    /// How long the panel window takes to fade in.
+    static let fadeIn = 0.26
 }
 
 private extension View {
@@ -229,24 +231,35 @@ private struct RevealStep: ViewModifier {
             .offset(y: shown ? 0 : 6)
             .blur(radius: shown || !blur ? 0 : 3)
             .animation(
-                motion && shown ? PanelMotion.settle.delay(Double(step) * 0.055) : nil,
+                motion && shown ? PanelMotion.settle.delay(Double(step) * 0.07) : nil,
                 value: shown)
     }
 }
 
 /// Reports when the window holding this view opens or closes. A MenuBarExtra keeps its SwiftUI view alive
 /// between opens, so `onAppear` alone fires only the first time; the panel becoming key marks every open.
+///
+/// With `fades` on it also fades the window in. The system shows the panel at full opacity in one frame, so
+/// the window is left transparent when it closes and brought up to full opacity when it next appears.
 private struct PanelVisibility: NSViewRepresentable {
+    var fades: Bool
     let changed: (Bool) -> Void
 
-    func makeNSView(context: Context) -> WatcherView { WatcherView(changed: changed) }
-    func updateNSView(_ view: WatcherView, context: Context) { view.changed = changed }
+    func makeNSView(context: Context) -> WatcherView { WatcherView(fades: fades, changed: changed) }
+    func updateNSView(_ view: WatcherView, context: Context) {
+        view.changed = changed
+        view.fades = fades
+    }
 
     final class WatcherView: NSView {
         var changed: (Bool) -> Void
+        var fades: Bool {
+            didSet { if !fades { window?.alphaValue = 1 } }
+        }
         private var tokens: [NSObjectProtocol] = []
 
-        init(changed: @escaping (Bool) -> Void) {
+        init(fades: Bool, changed: @escaping (Bool) -> Void) {
+            self.fades = fades
             self.changed = changed
             super.init(frame: .zero)
         }
@@ -260,12 +273,41 @@ private struct PanelVisibility: NSViewRepresentable {
             guard let window else { return }
             let center = NotificationCenter.default
             tokens.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
-                self?.changed(true)
+                self?.opened()
             })
             tokens.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-                self?.changed(false)
+                self?.closed()
             })
-            if window.isKeyWindow { DispatchQueue.main.async { [weak self] in self?.changed(true) } }
+            // A safety net: whenever the window is on screen it must end up opaque, even if it never became key.
+            tokens.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+                guard let self, let window = self.window, window.occlusionState.contains(.visible), window.alphaValue < 1 else { return }
+                self.fadeIn()
+            })
+            if window.isKeyWindow { DispatchQueue.main.async { [weak self] in self?.opened() } }
+        }
+
+        private func opened() {
+            changed(true)
+            fadeIn()
+        }
+
+        private func closed() {
+            changed(false)
+            // Only once the panel is really gone, so a panel that stays open never goes transparent.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, self.fades, let window = self.window, !window.isKeyWindow else { return }
+                if !window.isVisible || !window.occlusionState.contains(.visible) { window.alphaValue = 0 }
+            }
+        }
+
+        private func fadeIn() {
+            guard let window, window.alphaValue < 1 else { return }
+            guard fades else { window.alphaValue = 1; return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = PanelMotion.fadeIn
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().alphaValue = 1
+            }
         }
 
         deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
