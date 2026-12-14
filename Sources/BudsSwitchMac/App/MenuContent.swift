@@ -13,6 +13,10 @@ struct MenuContent: View {
     @ObservedObject var monitor: BudsMonitor
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(PanelMotion.key) private var animationsOn = true
+
+    /// Off when the user turned animations off in Settings or asked the system to reduce motion.
+    private var motion: Bool { animationsOn && !reduceMotion }
 
     /// False while the panel is closed; flips to true each time it opens, which plays the reveal.
     @State private var revealed = false
@@ -21,40 +25,40 @@ struct MenuContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header.reveal(revealed, step: 0)
+            header.reveal(revealed, step: 0, motion: motion)
 
             if state.phase == .open {
                 HStack(spacing: 18) {
-                    EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft, filled: revealed)
-                    EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight, filled: revealed)
+                    EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft, filled: revealed, motion: motion)
+                    EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight, filled: revealed, motion: motion)
                     Spacer(minLength: 0)
                 }
-                .reveal(revealed, step: 1)
-                AutoSwitchLine(state: state).reveal(revealed, step: 2)
+                .reveal(revealed, step: 1, motion: motion)
+                AutoSwitchLine(state: state).reveal(revealed, step: 2, motion: motion)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(width: 272, alignment: .leading)
         .scaleEffect(revealed ? 1 : 0.97, anchor: .top)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: state)
+        .animation(motion ? .smooth(duration: 0.3) : nil, value: state)
         .background(shortcuts)
         .background(PanelVisibility { open in setRevealed(open) })
     }
 
     /// Opening plays the reveal from the start; closing resets it out of sight, so the next open plays it again.
     private func setRevealed(_ open: Bool) {
-        guard open, !reduceMotion else {
+        guard open, motion else {
             var reset = Transaction()
             reset.disablesAnimations = true
-            withTransaction(reset) { revealed = open || reduceMotion }
+            withTransaction(reset) { revealed = open || !motion }
             return
         }
         var reset = Transaction()
         reset.disablesAnimations = true
         withTransaction(reset) { revealed = false }
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { revealed = true }
+            withAnimation(PanelMotion.settle) { revealed = true }
         }
     }
 
@@ -101,8 +105,7 @@ private struct EarbudGauge: View {
     let place: Int?
     /// Drawn empty until the panel's reveal starts, then filled up to the level.
     var filled = true
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var motion = true
 
     var body: some View {
         HStack(spacing: 7) {
@@ -112,7 +115,8 @@ private struct EarbudGauge: View {
                     .trim(from: 0, to: filled ? CGFloat(min(level ?? 0, 100)) / 100 : 0)
                     .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.9).delay(filled ? 0.12 : 0), value: filled)
+                    // Ease out with no overshoot: a spring would carry the arc past the real level and back.
+                    .animation(motion && filled ? .easeOut(duration: 0.7).delay(0.12) : nil, value: filled)
                 Text(side).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
             }
             .frame(width: 24, height: 24)
@@ -190,17 +194,24 @@ private struct AutoSwitchLine: View {
     }
 }
 
+/// The panel's opening animation, and the Settings switch that turns it off.
+enum PanelMotion {
+    static let key = "panelAnimations"
+    /// Critically damped: rows settle into place without bouncing past it.
+    static let settle = Animation.spring(response: 0.42, dampingFraction: 1)
+}
+
 private extension View {
     /// Fades and lifts a row into place, each step a little after the one above it.
-    func reveal(_ shown: Bool, step: Int) -> some View {
-        modifier(RevealStep(shown: shown, step: step))
+    func reveal(_ shown: Bool, step: Int, motion: Bool) -> some View {
+        modifier(RevealStep(shown: shown, step: step, motion: motion))
     }
 }
 
 private struct RevealStep: ViewModifier {
     let shown: Bool
     let step: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let motion: Bool
 
     func body(content: Content) -> some View {
         content
@@ -208,7 +219,7 @@ private struct RevealStep: ViewModifier {
             .offset(y: shown ? 0 : 6)
             .blur(radius: shown ? 0 : 3)
             .animation(
-                reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86).delay(shown ? Double(step) * 0.055 : 0),
+                motion && shown ? PanelMotion.settle.delay(Double(step) * 0.055) : nil,
                 value: shown)
     }
 }
