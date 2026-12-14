@@ -14,26 +14,48 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// False while the panel is closed; flips to true each time it opens, which plays the reveal.
+    @State private var revealed = false
+
     private var state: BudsViewState { monitor.state }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header
+            header.reveal(revealed, step: 0)
 
             if state.phase == .open {
                 HStack(spacing: 18) {
-                    EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft)
-                    EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight)
+                    EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft, filled: revealed)
+                    EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight, filled: revealed)
                     Spacer(minLength: 0)
                 }
-                AutoSwitchLine(state: state)
+                .reveal(revealed, step: 1)
+                AutoSwitchLine(state: state).reveal(revealed, step: 2)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(width: 272, alignment: .leading)
+        .scaleEffect(revealed ? 1 : 0.97, anchor: .top)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: state)
         .background(shortcuts)
+        .background(PanelVisibility { open in setRevealed(open) })
+    }
+
+    /// Opening plays the reveal from the start; closing resets it out of sight, so the next open plays it again.
+    private func setRevealed(_ open: Bool) {
+        guard open, !reduceMotion else {
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) { revealed = open || reduceMotion }
+            return
+        }
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) { revealed = false }
+        DispatchQueue.main.async {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { revealed = true }
+        }
     }
 
     private var header: some View {
@@ -77,15 +99,20 @@ private struct EarbudGauge: View {
     let side: String
     let level: Int?
     let place: Int?
+    /// Drawn empty until the panel's reveal starts, then filled up to the level.
+    var filled = true
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 7) {
             ZStack {
                 Circle().stroke(.quaternary, lineWidth: 3)
                 Circle()
-                    .trim(from: 0, to: CGFloat(min(level ?? 0, 100)) / 100)
+                    .trim(from: 0, to: filled ? CGFloat(min(level ?? 0, 100)) / 100 : 0)
                     .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.9).delay(filled ? 0.12 : 0), value: filled)
                 Text(side).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
             }
             .frame(width: 24, height: 24)
@@ -160,6 +187,67 @@ private struct AutoSwitchLine: View {
         case .writeFailed:
             return ("Auto switch failed", "Couldn't write to the earbuds. See the log.", "exclamationmark.triangle.fill", .red, false)
         }
+    }
+}
+
+private extension View {
+    /// Fades and lifts a row into place, each step a little after the one above it.
+    func reveal(_ shown: Bool, step: Int) -> some View {
+        modifier(RevealStep(shown: shown, step: step))
+    }
+}
+
+private struct RevealStep: ViewModifier {
+    let shown: Bool
+    let step: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 6)
+            .blur(radius: shown ? 0 : 3)
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86).delay(shown ? Double(step) * 0.055 : 0),
+                value: shown)
+    }
+}
+
+/// Reports when the window holding this view opens or closes. A MenuBarExtra keeps its SwiftUI view alive
+/// between opens, so `onAppear` alone fires only the first time; the panel becoming key marks every open.
+private struct PanelVisibility: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> WatcherView { WatcherView(changed: changed) }
+    func updateNSView(_ view: WatcherView, context: Context) { view.changed = changed }
+
+    final class WatcherView: NSView {
+        var changed: (Bool) -> Void
+        private var tokens: [NSObjectProtocol] = []
+
+        init(changed: @escaping (Bool) -> Void) {
+            self.changed = changed
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver)
+            tokens = []
+            guard let window else { return }
+            let center = NotificationCenter.default
+            tokens.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                self?.changed(true)
+            })
+            tokens.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                self?.changed(false)
+            })
+            if window.isKeyWindow { DispatchQueue.main.async { [weak self] in self?.changed(true) } }
+        }
+
+        deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
     }
 }
 
