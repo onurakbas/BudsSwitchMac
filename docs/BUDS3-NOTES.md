@@ -55,6 +55,11 @@ bytes are left out on purpose.
   playing. The app sends it before `0C 01` when the earbuds say another device has the audio. With it, the
   audio moved from a playing phone to the Mac 0.3 s after the Mac started, and the Mac got no Pause (three out
   of three). The earbuds then paused the phone, as they do between Samsung devices.
+- **Only media counts.** The first version announced every start of the Mac's output, so an alert sound
+  took the audio from a playing phone, and the fallback then sent Play and started a paused Spotify. The app
+  now asks CoreAudio which processes are playing (macOS 14.2 and later) and ignores `systemsoundserverd`
+  (alerts, notifications) and processes with no bundle id (command line tools). Tried: `beep` and `afplay`
+  left the phone playing; Spotify took the audio in 0.3 s.
 - With a phone, a tablet and the Mac, the earbuds still held two links. The Mac kept the first slot with the
   flag at 2 the whole time; the second went to the phone or the tablet, whichever Samsung's own switching
   picked, each under its own address. The Mac's link never went down.

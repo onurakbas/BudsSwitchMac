@@ -105,13 +105,69 @@ final class PlaybackResume {
         let now = value != 0
         guard now != running else { return }
         running = now
+        pendingChecks.forEach { $0.cancel() }
+        pendingChecks = []
         if now {
-            startedAt = Date()
-            AppLog.shared.debug("\(name): this Mac started playing to the earbuds")
-        } else {
+            // Which process is playing shows up in CoreAudio a moment after the device starts; look a few times.
+            let began = Date()
+            for delay in Self.checkDelays {
+                let item = DispatchWorkItem { [weak self] in self?.checkForMedia(began: began, last: delay == Self.checkDelays.last) }
+                pendingChecks.append(item)
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+            }
+        } else if announced {
+            announced = false
             AppLog.shared.debug("\(name): this Mac stopped playing to the earbuds")
+            onPlayingChanged?(false)
         }
-        onPlayingChanged?(now)
+    }
+
+    /// Seconds after the device starts at which the playing processes are looked at.
+    private static let checkDelays: [TimeInterval] = [0.05, 0.25, 0.6]
+    private var pendingChecks: [DispatchWorkItem] = []
+    /// Whether a start of playback was passed on, so the matching stop is passed on too.
+    private var announced = false
+
+    private func checkForMedia(began: Date, last: Bool) {
+        guard running, !announced else { return }
+        // Before macOS 14.2 CoreAudio can't say who is playing; then every start counts, as it used to.
+        let apps = Self.playingApps() ?? ["an app"]
+        if let app = apps.first(where: { !Self.isSystemSound($0) }) {
+            announced = true
+            startedAt = began
+            AppLog.shared.debug("\(name): this Mac started playing to the earbuds (\(app))")
+            onPlayingChanged?(true)
+        } else if last {
+            AppLog.shared.debug("\(name): ignored a sound that isn't media (\(apps.isEmpty ? "no app" : apps.joined(separator: ", ")))")
+        }
+    }
+
+    /// Alerts and notifications play through systemsoundserverd; command line tools such as afplay have no
+    /// bundle id. Neither is media someone wants to listen to, so neither takes the audio from the phone.
+    private static func isSystemSound(_ bundleID: String) -> Bool {
+        bundleID.isEmpty || bundleID == "systemsoundserverd" || bundleID == Bundle.main.bundleIdentifier
+    }
+
+    /// Bundle ids of the processes playing audio right now; nil where CoreAudio can't tell (before macOS 14.2).
+    private static func playingApps() -> [String]? {
+        var list = address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else { return nil }
+        guard size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &ids) == noErr else { return nil }
+        return ids.compactMap { id in
+            var runningAddress = address(kAudioProcessPropertyIsRunningOutput)
+            var value: UInt32 = 0
+            var valueSize = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(id, &runningAddress, 0, nil, &valueSize, &value) == noErr, value != 0 else { return nil }
+            var bundleAddress = address(kAudioProcessPropertyBundleID)
+            var bundle: Unmanaged<CFString>?
+            var bundleSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(id, &bundleAddress, 0, nil, &bundleSize, &bundle) == noErr else { return "" }
+            return bundle?.takeRetainedValue() as String? ?? ""
+        }
     }
 
     private func findDevice() -> AudioObjectID? {
