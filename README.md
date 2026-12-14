@@ -63,7 +63,16 @@ byte by byte, is in [How it works](docs/HOW-IT-WORKS.md).
 You need macOS 14 or later, and Galaxy Buds paired with the Mac and with a Samsung phone. On the phone, in
 Galaxy Wearable, turn on **Auto switch to other devices** and **Seamless earbud connection**.
 
-There is no signed release yet. Building takes about a minute:
+**Download:** get `BudsSwitchMac-<version>.dmg` from the
+[latest release](https://github.com/onurakbas/BudsSwitchMac/releases/latest), open it and drag BudsSwitchMac
+into Applications. Releases are signed with a Developer ID and notarized by Apple, and run on Apple silicon and
+Intel Macs. To check that a disk image was built from this repository by GitHub Actions:
+
+```sh
+gh attestation verify BudsSwitchMac-<version>.dmg --repo onurakbas/BudsSwitchMac
+```
+
+**Or build it yourself**, which takes about a minute:
 
 ```sh
 git clone https://github.com/onurakbas/BudsSwitchMac.git

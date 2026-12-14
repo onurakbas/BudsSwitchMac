@@ -1,7 +1,8 @@
 #!/bin/zsh
-# Builds build/BudsSwitchMac.app from the Swift package and signs it ad hoc.
-#   scripts/build-app.sh            release build for this Mac's architecture
+# Builds build/BudsSwitchMac.app from the Swift package and signs it.
+#   scripts/build-app.sh            release build for this Mac's architecture, signed ad hoc
 #   UNIVERSAL=1 scripts/build-app.sh  arm64 + x86_64 (needs full Xcode)
+#   SIGN_IDENTITY="Developer ID Application: …" scripts/build-app.sh   signed for distribution
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
@@ -32,10 +33,16 @@ xcrun actool "$ROOT/Support/AppIcon.icon" --compile "$ICON_BUILD" --platform mac
 cp "$ICON_BUILD/Assets.car" "$ICON_BUILD/AppIcon.icns" "$APP/Contents/Resources/"
 rm -rf "$ICON_BUILD"
 
-# Ad hoc signature: enough to run locally and for the Bluetooth permission prompt.
 # The app is not sandboxed, so no com.apple.security.device.bluetooth entitlement is needed.
-# Every rebuild changes the signature, so macOS may ask for Bluetooth access again.
-codesign --force --sign - --timestamp=none "$APP"
-codesign --verify --verbose=1 "$APP"
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  # Developer ID with the hardened runtime and a secure timestamp: what notarization asks for.
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/BudsSwitchMac"
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+else
+  # Ad hoc signature: enough to run locally and for the Bluetooth permission prompt.
+  # Every rebuild changes it, so macOS may ask for Bluetooth access again.
+  codesign --force --sign - --timestamp=none "$APP"
+fi
+codesign --verify --strict --verbose=1 "$APP"
 
 echo "built: $APP"

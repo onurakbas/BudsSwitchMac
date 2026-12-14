@@ -26,6 +26,17 @@ scripts/preview-menu.sh dark connected menu.png   # light|dark, connected|waitin
 
 [TESTING.md](TESTING.md) is the checklist for trying a new model or a new build on real earbuds.
 
+## Releases
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs the tests and builds a universal app on every push
+and pull request; the disk image is kept as a workflow artifact. On a push to `main`, when the version in
+`Support/Info.plist` (`CFBundleShortVersionString`) has no release yet and the signing secrets are set, the same
+run signs the app with the Developer ID, has the disk image notarized, attests it and publishes the release. So
+a new release is a change of that one number.
+
+Locally, `scripts/package.sh` packs `build/BudsSwitchMac.app` into a disk image; with `SIGN_IDENTITY` and the
+`NOTARY_*` variables set it signs and notarizes it too (see the comments at the top of the script).
+
 ## How it is organized
 
 ```
@@ -42,6 +53,7 @@ Support/Info.plist
 Support/AppIcon.icon         app icon in Icon Composer format (foreground and plate layers, with a dark
                              variant), compiled by actool in build-app.sh
 scripts/build-app.sh         builds and signs the .app
+scripts/package.sh           packs it into a .dmg, signed and notarized when the keys are set
 scripts/stamp-sdk.sh         records the real SDK version in the binary (see below)
 scripts/preview-menu.sh      screenshot of the panel with sample values
 ```

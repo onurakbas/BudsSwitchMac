@@ -1,0 +1,118 @@
+# Every push and pull request: run the tests and build the app.
+# On a push to main, when the version in Support/Info.plist has no release yet and the signing secrets are
+# set, also sign, notarize and publish that version as a release with a build provenance attestation.
+#
+# Secrets for signing (Settings › Secrets and variables › Actions):
+#   DEVELOPER_ID_P12           base64 of the "Developer ID Application" certificate exported as .p12
+#   DEVELOPER_ID_P12_PASSWORD  the password chosen when exporting it
+#   NOTARY_KEY                 base64 of the App Store Connect API key (.p8)
+#   NOTARY_KEY_ID              that key's ID
+#   NOTARY_ISSUER_ID           the issuer ID shown above the keys in App Store Connect
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    # macOS 26 with Xcode 26: the app icon is in Icon Composer format and the app is built against the 26 SDK.
+    runs-on: macos-26
+    env:
+      SIGNING: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.NOTARY_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: swift test
+
+      - name: Read the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Support/Info.plist)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Import the signing certificate
+        id: cert
+        if: env.SIGNING == 'true'
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "" "$keychain"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ {print $2; exit}')
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+
+      - name: Build
+        env:
+          UNIVERSAL: "1"
+          SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
+        run: scripts/build-app.sh
+
+      - name: Package
+        env:
+          SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
+          NOTARY_KEY_PATH: ${{ env.SIGNING == 'true' && format('{0}/notary.p8', runner.temp) || '' }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: scripts/package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BudsSwitchMac-${{ steps.version.outputs.version }}${{ env.SIGNING != 'true' && '-unsigned' || '' }}
+          path: build/BudsSwitchMac-*.dmg
+
+      - name: Attest
+        if: github.event_name == 'push' && env.SIGNING == 'true' && steps.version.outputs.released == 'false'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: build/BudsSwitchMac-*.dmg
+
+      - name: Release
+        if: github.event_name == 'push' && env.SIGNING == 'true' && steps.version.outputs.released == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          Download \`BudsSwitchMac-$VERSION.dmg\`, open it and drag BudsSwitchMac into Applications. The app is
+          signed with a Developer ID and notarized by Apple. It needs macOS 14 or later and runs on Apple silicon
+          and Intel Macs.
+
+          To check that the disk image was built from this repository by GitHub Actions:
+
+          \`\`\`sh
+          gh attestation verify BudsSwitchMac-$VERSION.dmg --repo ${{ github.repository }}
+          \`\`\`
+          NOTES
+          gh release create "v$VERSION" build/BudsSwitchMac-*.dmg --title "BudsSwitchMac $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+
+      - name: Clean up the keychain
+        if: always() && env.SIGNING == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8"
