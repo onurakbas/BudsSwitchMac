@@ -6,12 +6,13 @@ Galaxy Buds can stay connected to a phone and a computer at the same time, but o
 them it may. Samsung phones and Galaxy Books do this behind the scenes; a Mac never does, so as soon as the phone
 starts playing, the earbuds drop the Mac. BudsSwitchMac sends the earbuds the same one-frame permission a
 Samsung phone sends, every time they connect to the Mac. After that, sound moves between the phone and the Mac
-the way Samsung's own "Auto switch" does, and the Mac stays connected.
+the way Samsung's own "Auto switch" does, and the Mac stays connected. Like a Samsung tablet, the Mac also takes
+the audio as soon as it starts playing, even from a phone that is still playing.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-dark.png">
-    <img src="docs/images/menu-light.png" width="392" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
+    <img src="docs/images/menu-light.png" width="408" alt="The BudsSwitchMac menu: battery and place of each earbud, and auto switch turned on">
   </picture>
 </p>
 
@@ -22,10 +23,29 @@ same on Windows. The protocol work, the frames and the connection logic are his;
 ## Status
 
 - **Galaxy Buds3 (SM-R530):** tested on one pair, December 2026. The auto switch frame works: with the phone
-  and the Mac both connected, audio moved between them five times in a row and the Mac never dropped. Details
-  in [docs/BUDS3-NOTES.md](docs/BUDS3-NOTES.md).
+  and the Mac both connected, audio moved between them in both directions, many times, and the Mac never
+  dropped. Details in [docs/BUDS3-NOTES.md](docs/BUDS3-NOTES.md).
 - **Galaxy Buds2 Pro:** the protocol was worked out on this model by BudsSwitch; not tested with this app.
 - **Other Galaxy Buds** that offer the same Bluetooth service will probably work. Reports are welcome.
+
+### Tested with
+
+| Device | Model | Software |
+|---|---|---|
+| Galaxy Buds3 | SM-R530 | R530XXU0AZD2 |
+| Galaxy S23 FE | SM-S711B | One UI with Galaxy Wearable |
+| Galaxy Tab S9 FE | – | One UI with Galaxy Wearable |
+| MacBook Pro 14-inch (M4 Pro, 2024) | Mac16,8, Broadcom BCM4388 Bluetooth | macOS 26.7 |
+
+The earbuds kept two links at a time: the Mac in one, and the phone or the tablet in the other, whichever
+Samsung's own switching picked. The Mac kept its link through all of it.
+
+### What it costs the Mac
+
+Measured on the MacBook Pro above with the earbuds connected: 0.0 % CPU when idle, about 50 MB of memory, and
+about 3.5 s of CPU time over 12 minutes, most of it at launch and while the panel was open. It never polls; it
+wakes on Bluetooth and Core Audio notifications. The log is small with debug logging off (the default) and is
+capped at two files of 5 MB.
 
 ## Requirements
 
@@ -204,7 +224,19 @@ small status menu.
 - [galaxy-buds-multipoint](https://github.com/id6917824/galaxy-buds-multipoint) (MIT): how long the flag lasts,
   and how IOBluetooth behaves with Galaxy Buds.
 
-Not affiliated with or endorsed by Samsung. Galaxy Buds is a trademark of Samsung Electronics.
+Which message turns auto switch on was first worked out in
+[GalaxyBudsClient #729](https://github.com/timschneeb/GalaxyBudsClient/pull/729). The playback and "take the
+audio" messages were found by this project, in a Bluetooth capture of a Samsung phone talking to its own
+earbuds.
+
+## Disclaimer
+
+This app talks to earbuds its users own, to make them work with a Mac the way they already work with Samsung
+devices. It ships no Samsung code or firmware and only sends messages a Samsung phone sends itself. It is not
+affiliated with, endorsed by, or supported by Samsung. A firmware update could stop it working at any time. It
+comes as is, with no warranty; see [LICENSE](LICENSE).
+
+"Galaxy Buds", "Galaxy" and "Samsung" are trademarks of Samsung Electronics.
 
 ## License
 

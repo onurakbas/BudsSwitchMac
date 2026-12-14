@@ -14,7 +14,7 @@ final class PlaybackResume {
     /// How soon after the Mac starts playing the hand-over must come. Seen: 0.3 to 2.1 s.
     static let window: TimeInterval = 4
 
-    /// CoreAudio's id for the earbuds' output device, upper case: `5C-DC-…-FC:OUTPUT`.
+    /// CoreAudio's id for the earbuds' output device, upper case, such as `AA-BB-CC-DD-EE-FF:OUTPUT`.
     private let outputUID: String
     private let name: String
     private var device: AudioObjectID?
