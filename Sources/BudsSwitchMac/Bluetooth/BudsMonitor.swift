@@ -22,6 +22,8 @@ struct BudsViewState: Equatable {
     var batteryLeft: Int?
     var batteryRight: Int?
     var batteryCase: Int?
+    /// `batteryCase` is the last value the earbuds reported, not a current one: they can't reach the case.
+    var caseIsStale = false
     /// Only places seen on real earbuds (1–4); anything else is left out.
     var placeLeft: Int?
     var placeRight: Int?
@@ -187,6 +189,9 @@ final class BudsMonitor: NSObject, ObservableObject {
         connectSoon(device, after: delay)
     }
 
+    /// The case's last reported charge, kept across launches so the panel can show it faded.
+    static let lastCaseBatteryKey = "lastCaseBattery"
+
     private func refresh(from connection: BudsConnection) {
         let session = connection.session!
         if case .written = session.flagOutcome, flagWrittenAt == nil { flagWrittenAt = Date() }
@@ -196,7 +201,14 @@ final class BudsMonitor: NSObject, ObservableObject {
             $0.phase = connection.smepOpen ? .open : .opening
             $0.batteryLeft = props.batteryLeft
             $0.batteryRight = props.batteryRight
-            $0.batteryCase = props.caseBattery
+            if let charge = props.caseBattery {
+                UserDefaults.standard.set(charge, forKey: Self.lastCaseBatteryKey)
+                $0.batteryCase = charge
+                $0.caseIsStale = false
+            } else {
+                $0.batteryCase = UserDefaults.standard.object(forKey: Self.lastCaseBatteryKey) as? Int
+                $0.caseIsStale = true
+            }
             $0.placeLeft = props.placeLeft.flatMap { BudsProperties.knownPlaces.contains($0) ? $0 : nil }
             $0.placeRight = props.placeRight.flatMap { BudsProperties.knownPlaces.contains($0) ? $0 : nil }
             $0.flag = session.flag

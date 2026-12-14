@@ -13,10 +13,16 @@ struct MenuContent: View {
     @ObservedObject var monitor: BudsMonitor
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(PanelMotion.key) private var animationsOn = true
+    @AppStorage(PanelMotion.fadeKey) private var fadeOn = true
+    @AppStorage(PanelMotion.revealKey) private var revealOn = true
+    @AppStorage(PanelMotion.ringsKey) private var ringsOn = true
+    @AppStorage(PanelMotion.liveKey) private var liveOn = true
+    @AppStorage(PanelMotion.styleKey) private var style = PanelMotion.Style.soft
 
-    /// Off when the user turned animations off in Settings or asked the system to reduce motion.
-    private var motion: Bool { animationsOn && !reduceMotion }
+    /// Each animation as the user set it in Settings; all of them off when the system asks to reduce motion.
+    private var motion: PanelMotion {
+        PanelMotion(fade: fadeOn, reveal: revealOn, rings: ringsOn, live: liveOn, style: style, reduceMotion: reduceMotion)
+    }
 
     /// False while the panel is closed; flips to true each time it opens, which plays the reveal.
     @State private var revealed = false
@@ -29,10 +35,11 @@ struct MenuContent: View {
 
             if state.phase == .open {
                 HStack(spacing: 14) {
-                    EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft, filled: revealed, motion: motion)
-                    EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight, filled: revealed, motion: motion)
+                    EarbudGauge(side: "L", level: state.batteryLeft, place: state.placeLeft, filled: ringsFilled, motion: motion.ringsOn)
+                    EarbudGauge(side: "R", level: state.batteryRight, place: state.placeRight, filled: ringsFilled, motion: motion.ringsOn)
                     if let charge = state.batteryCase {
-                        EarbudGauge(side: "C", level: charge, place: nil, caption: "Case", filled: revealed, motion: motion)
+                        EarbudGauge(side: "C", level: charge, place: nil, caption: "Case",
+                                    stale: state.caseIsStale, filled: ringsFilled, motion: motion.ringsOn)
                     }
                     Spacer(minLength: 0)
                 }
@@ -42,26 +49,29 @@ struct MenuContent: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(width: 272, alignment: .leading)
-        .scaleEffect(revealed ? 1 : 0.96, anchor: .top)
-        .animation(motion ? .smooth(duration: 0.3) : nil, value: state)
+        .frame(width: 288, alignment: .leading)
+        .scaleEffect(revealed || !motion.revealOn ? 1 : motion.startScale, anchor: .top)
+        .animation(motion.liveOn ? .smooth(duration: 0.3) : nil, value: state)
         .background(shortcuts)
-        .background(PanelVisibility(fades: motion) { open in setRevealed(open) })
+        .background(PanelVisibility(fades: motion.fadeOn) { open in setRevealed(open) })
     }
+
+    private var ringsFilled: Bool { revealed || !motion.ringsOn }
 
     /// Opening plays the reveal from the start; closing resets it out of sight, so the next open plays it again.
     private func setRevealed(_ open: Bool) {
-        guard open, motion else {
+        let plays = motion.revealOn || motion.ringsOn
+        guard open, plays else {
             var reset = Transaction()
             reset.disablesAnimations = true
-            withTransaction(reset) { revealed = open || !motion }
+            withTransaction(reset) { revealed = open || !plays }
             return
         }
         var reset = Transaction()
         reset.disablesAnimations = true
         withTransaction(reset) { revealed = false }
         DispatchQueue.main.async {
-            withAnimation(PanelMotion.settle) { revealed = true }
+            withAnimation(motion.settle) { revealed = true }
         }
     }
 
@@ -108,6 +118,8 @@ private struct EarbudGauge: View {
     let place: Int?
     /// Shown under the percentage when there is no place to show.
     var caption: String?
+    /// A last known value rather than a current one: drawn faded.
+    var stale = false
     /// Drawn empty until the panel's reveal starts, then filled up to the level.
     var filled = true
     var motion = true
@@ -135,12 +147,14 @@ private struct EarbudGauge: View {
                     .font(.callout.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())
                 if let placeName = placeName ?? caption {
-                    Text(placeName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(placeName).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 }
             }
         }
+        .opacity(stale ? 0.45 : 1)
+        .help(stale ? "Last reported charge. The earbuds can't reach the case right now." : "")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(side == "C" ? "Case" : side == "L" ? "Left earbud" : "Right earbud"), \(level.map { "\($0) percent" } ?? "battery unknown")\(placeName.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(side == "C" ? "Case" : side == "L" ? "Left earbud" : "Right earbud"), \(level.map { "\($0) percent" } ?? "battery unknown")\(stale ? ", last reported" : "")\(placeName.map { ", \($0)" } ?? "")")
     }
 
     private var color: Color {
@@ -202,26 +216,51 @@ private struct AutoSwitchLine: View {
     }
 }
 
-/// The panel's opening animation, and the Settings switch that turns it off.
-enum PanelMotion {
-    static let key = "panelAnimations"
+/// The panel's animations, each one switched on or off in Settings.
+struct PanelMotion {
+    static let fadeKey = "animateFade"
+    static let revealKey = "animateRows"
+    static let ringsKey = "animateRings"
+    static let liveKey = "animateChanges"
+    // TEMPORARY: compares two ways of opening the panel; goes away once one is picked.
+    static let styleKey = "animateStyleTest"
+
+    enum Style: String, CaseIterable {
+        /// Fades the window in, then eases the rows in slowly.
+        case soft
+        /// The opening before the fade: quicker rows, the window shown at once.
+        case previous
+    }
+
+    var fade: Bool, reveal: Bool, rings: Bool, live: Bool
+    var style: Style
+    var reduceMotion: Bool
+
+    var fadeOn: Bool { fade && style == .soft && !reduceMotion }
+    var revealOn: Bool { reveal && !reduceMotion }
+    var ringsOn: Bool { rings && !reduceMotion }
+    var liveOn: Bool { live && !reduceMotion }
+
     /// Critically damped: rows settle into place without bouncing past it.
-    static let settle = Animation.spring(response: 0.55, dampingFraction: 1)
+    var settle: Animation { .spring(response: style == .soft ? 0.55 : 0.42, dampingFraction: 1) }
+    var stagger: Double { style == .soft ? 0.07 : 0.055 }
+    var startScale: CGFloat { style == .soft ? 0.96 : 0.97 }
+
     /// How long the panel window takes to fade in.
     static let fadeIn = 0.26
 }
 
 private extension View {
     /// Fades and lifts a row into place, each step a little after the one above it.
-    func reveal(_ shown: Bool, step: Int, motion: Bool, blur: Bool = true) -> some View {
-        modifier(RevealStep(shown: shown, step: step, motion: motion, blur: blur))
+    func reveal(_ shown: Bool, step: Int, motion: PanelMotion, blur: Bool = true) -> some View {
+        modifier(RevealStep(shown: shown || !motion.revealOn, step: step, motion: motion, blur: blur))
     }
 }
 
 private struct RevealStep: ViewModifier {
     let shown: Bool
     let step: Int
-    let motion: Bool
+    let motion: PanelMotion
     /// Off for the battery rings: blurred, the thin coloured arc bleeds past its grey track.
     let blur: Bool
 
@@ -231,7 +270,7 @@ private struct RevealStep: ViewModifier {
             .offset(y: shown ? 0 : 6)
             .blur(radius: shown || !blur ? 0 : 3)
             .animation(
-                motion && shown ? PanelMotion.settle.delay(Double(step) * 0.07) : nil,
+                motion.revealOn && shown ? motion.settle.delay(Double(step) * motion.stagger) : nil,
                 value: shown)
     }
 }

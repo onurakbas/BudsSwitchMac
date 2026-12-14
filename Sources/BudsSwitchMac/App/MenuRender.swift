@@ -14,11 +14,14 @@ import BudsProtocol
 enum MenuRender {
     static func runIfAsked() {
         let args = CommandLine.arguments
+        if args.contains("--show-settings") { showSettings() }
         guard args.contains("--show-menu") else { return }
         let dark = args.contains("dark")
         let kind = ["waiting", "failed", "away"].first(where: args.contains) ?? "connected"
         let seconds = args.compactMap(Double.init).first ?? 3
-        show(state: sample(kind), dark: dark, seconds: seconds, replay: args.contains("replay"))
+        var state = sample(kind)
+        state.caseIsStale = args.contains("stale")
+        show(state: state, dark: dark, seconds: seconds, replay: args.contains("replay"))
     }
 
     static func sample(_ kind: String) -> BudsViewState {
@@ -44,6 +47,23 @@ enum MenuRender {
             state.flagWrittenAt = Calendar.current.date(bySettingHour: 22, minute: 52, second: 14, of: Date())
         }
         return state
+    }
+
+    /// Shows the Settings form in a plain window and prints its window number for `screencapture -l`.
+    private static func showSettings() {
+        let app = NSApplication.shared
+        let host = NSHostingView(rootView: SettingsView())
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+        window.title = "Settings"
+        window.contentView = host
+        window.center()
+        app.setActivationPolicy(.accessory)
+        app.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        print("settings window \(window.windowNumber)")
+        fflush(stdout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exit(0) }
+        app.run()
     }
 
     /// With `replay`, the panel closes after 1.5 s and opens again 0.5 s later, so a screen recording

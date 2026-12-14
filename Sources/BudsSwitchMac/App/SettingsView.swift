@@ -6,7 +6,11 @@ struct SettingsView: View {
     @StateObject private var login = LaunchAtLogin()
     @AppStorage(AppLog.debugKey) private var debug = false
     @AppStorage(DockIcon.key) private var showInDock = false
-    @AppStorage(PanelMotion.key) private var animations = true
+    @AppStorage(PanelMotion.fadeKey) private var animateFade = true
+    @AppStorage(PanelMotion.revealKey) private var animateRows = true
+    @AppStorage(PanelMotion.ringsKey) private var animateRings = true
+    @AppStorage(PanelMotion.liveKey) private var animateChanges = true
+    @AppStorage(PanelMotion.styleKey) private var openingStyle = PanelMotion.Style.soft
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -24,10 +28,29 @@ struct SettingsView: View {
                     Text("Right-click the icon and choose Options › Keep in Dock to keep it there. Clicking it opens Settings.")
                 }
                 .onChange(of: showInDock) { _, show in DockIcon.apply(show) }
-                Toggle(isOn: $animations) {
-                    Text("Animate the panel")
-                    Text("Rows and battery rings ease in when the panel opens. Always off when Reduce Motion is on.")
+            }
+
+            Section {
+                Toggle(isOn: $animateFade) {
+                    Text("Fade the panel in")
+                    Text("The panel appears gradually instead of all at once.")
                 }
+                Toggle("Ease the rows in", isOn: $animateRows)
+                Toggle("Fill the battery rings", isOn: $animateRings)
+                Toggle(isOn: $animateChanges) {
+                    Text("Animate updates")
+                    Text("Battery levels and status change smoothly while the panel is open.")
+                }
+                // TEMPORARY: for picking between the two openings; remove with PanelMotion.Style.
+                Picker("Opening (test)", selection: $openingStyle) {
+                    Text("Soft").tag(PanelMotion.Style.soft)
+                    Text("Previous").tag(PanelMotion.Style.previous)
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Animations")
+            } footer: {
+                Text("All animations are off while Reduce Motion is on in Accessibility settings.")
             }
 
             Section {
