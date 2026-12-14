@@ -10,7 +10,6 @@ struct SettingsView: View {
     @AppStorage(PanelMotion.revealKey) private var animateRows = true
     @AppStorage(PanelMotion.ringsKey) private var animateRings = true
     @AppStorage(PanelMotion.liveKey) private var animateChanges = true
-    @AppStorage(PanelMotion.styleKey) private var openingStyle = PanelMotion.Style.soft
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -41,12 +40,6 @@ struct SettingsView: View {
                     Text("Animate updates")
                     Text("Battery levels and status change smoothly while the panel is open.")
                 }
-                // TEMPORARY: for picking between the two openings; remove with PanelMotion.Style.
-                Picker("Opening (test)", selection: $openingStyle) {
-                    Text("Soft").tag(PanelMotion.Style.soft)
-                    Text("Previous").tag(PanelMotion.Style.previous)
-                }
-                .pickerStyle(.segmented)
             } header: {
                 Text("Animations")
             } footer: {

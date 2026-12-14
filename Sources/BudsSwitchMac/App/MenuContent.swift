@@ -17,11 +17,10 @@ struct MenuContent: View {
     @AppStorage(PanelMotion.revealKey) private var revealOn = true
     @AppStorage(PanelMotion.ringsKey) private var ringsOn = true
     @AppStorage(PanelMotion.liveKey) private var liveOn = true
-    @AppStorage(PanelMotion.styleKey) private var style = PanelMotion.Style.soft
 
     /// Each animation as the user set it in Settings; all of them off when the system asks to reduce motion.
     private var motion: PanelMotion {
-        PanelMotion(fade: fadeOn, reveal: revealOn, rings: ringsOn, live: liveOn, style: style, reduceMotion: reduceMotion)
+        PanelMotion(fade: fadeOn, reveal: revealOn, rings: ringsOn, live: liveOn, reduceMotion: reduceMotion)
     }
 
     /// False while the panel is closed; flips to true each time it opens, which plays the reveal.
@@ -60,6 +59,8 @@ struct MenuContent: View {
 
     /// Opening plays the reveal from the start; closing resets it out of sight, so the next open plays it again.
     private func setRevealed(_ open: Bool) {
+        // Focus coming back to a panel that never closed: it is already showing everything.
+        if open && revealed { return }
         let plays = motion.revealOn || motion.ringsOn
         guard open, plays else {
             var reset = Transaction()
@@ -85,7 +86,12 @@ struct MenuContent: View {
     /// Invisible buttons that give the panel the shortcuts every Mac app has.
     private var shortcuts: some View {
         ZStack {
-            Button("Settings…") { SettingsOpener.open(openSettings) }
+            Button("Settings…") {
+                // Close the panel first, as opening Settings from any menu does; left open, it would sit
+                // on screen behind the Settings window.
+                NSApp.keyWindow?.orderOut(nil)
+                SettingsOpener.open(openSettings)
+            }
                 .keyboardShortcut(",", modifiers: .command)
             Button("Quit") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q", modifiers: .command)
@@ -222,29 +228,19 @@ struct PanelMotion {
     static let revealKey = "animateRows"
     static let ringsKey = "animateRings"
     static let liveKey = "animateChanges"
-    // TEMPORARY: compares two ways of opening the panel; goes away once one is picked.
-    static let styleKey = "animateStyleTest"
-
-    enum Style: String, CaseIterable {
-        /// Fades the window in, then eases the rows in slowly.
-        case soft
-        /// The opening before the fade: quicker rows, the window shown at once.
-        case previous
-    }
 
     var fade: Bool, reveal: Bool, rings: Bool, live: Bool
-    var style: Style
     var reduceMotion: Bool
 
-    var fadeOn: Bool { fade && style == .soft && !reduceMotion }
+    var fadeOn: Bool { fade && !reduceMotion }
     var revealOn: Bool { reveal && !reduceMotion }
     var ringsOn: Bool { rings && !reduceMotion }
     var liveOn: Bool { live && !reduceMotion }
 
     /// Critically damped: rows settle into place without bouncing past it.
-    var settle: Animation { .spring(response: style == .soft ? 0.55 : 0.42, dampingFraction: 1) }
-    var stagger: Double { style == .soft ? 0.07 : 0.055 }
-    var startScale: CGFloat { style == .soft ? 0.96 : 0.97 }
+    var settle: Animation { .spring(response: 0.55, dampingFraction: 1) }
+    var stagger: Double { 0.07 }
+    var startScale: CGFloat { 0.96 }
 
     /// How long the panel window takes to fade in.
     static let fadeIn = 0.26
@@ -331,11 +327,13 @@ private struct PanelVisibility: NSViewRepresentable {
         }
 
         private func closed() {
-            changed(false)
-            // Only once the panel is really gone, so a panel that stays open never goes transparent.
+            // Only once the panel is really gone: losing focus alone (to the Settings window, say) can leave
+            // it on screen, and it must never sit there empty or transparent.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self, self.fades, let window = self.window, !window.isKeyWindow else { return }
-                if !window.isVisible || !window.occlusionState.contains(.visible) { window.alphaValue = 0 }
+                guard let self, let window = self.window, !window.isKeyWindow else { return }
+                guard !window.isVisible || !window.occlusionState.contains(.visible) else { return }
+                self.changed(false)
+                if self.fades { window.alphaValue = 0 }
             }
         }
 
