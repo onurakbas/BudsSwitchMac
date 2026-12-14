@@ -14,7 +14,8 @@ final class PlaybackResume {
     /// How soon after the Mac starts playing the hand-over must come. Seen: 0.3 to 2.1 s.
     static let window: TimeInterval = 4
 
-    private let uidPrefix: String
+    /// CoreAudio's id for the earbuds' output device, upper case: `5C-DC-…-FC:OUTPUT`.
+    private let outputUID: String
     private let name: String
     private var device: AudioObjectID?
     private var startedAt: Date?
@@ -27,7 +28,7 @@ final class PlaybackResume {
 
     /// `address` is the earbuds' Bluetooth address; CoreAudio names their output device after it.
     init(address: String, name: String) {
-        uidPrefix = address.uppercased().replacingOccurrences(of: ":", with: "-") + ":output"
+        outputUID = (address.replacingOccurrences(of: ":", with: "-") + ":output").uppercased()
         self.name = name
         var devices = Self.address(kAudioHardwarePropertyDevices)
         // The earbuds' output device can appear a moment after the link; look again whenever the list changes.
@@ -64,12 +65,14 @@ final class PlaybackResume {
 
     private func attach() {
         guard let found = findDevice() else {
+            if device != nil { AppLog.shared.debug("\(name): output device gone") }
             detach()
             return
         }
         guard found != device else { return }
         detach()
         device = found
+        AppLog.shared.debug("\(name): watching output device \(found) for playback")
         var running = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.runningChanged() }
         AudioObjectAddPropertyListenerBlock(found, &running, .main, listener)
@@ -110,7 +113,7 @@ final class PlaybackResume {
             var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
             guard AudioObjectGetPropertyData(id, &uidAddress, 0, nil, &uidSize, &uid) == noErr,
                   let text = uid?.takeRetainedValue() as String? else { return false }
-            return text.uppercased() == uidPrefix
+            return text.uppercased() == outputUID
         }
     }
 
