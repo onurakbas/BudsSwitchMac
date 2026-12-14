@@ -22,6 +22,19 @@ struct AutoSwitchSessionTests {
         AutoSwitchSession(name: "Buds", hostTail: tail, knownAccount: knownAccount, io: io)
     }
 
+    @Test func playback_waitsForTheFlag_thenSaysEachChangeOnce() {
+        let io = RecordingIO()
+        let s = session(io)
+        s.playbackChanged(playing: true)
+        #expect(io.sent.isEmpty)
+        s.settleElapsed()
+        io.sent = []
+        s.playbackChanged(playing: true)
+        s.playbackChanged(playing: true)
+        s.playbackChanged(playing: false)
+        #expect(io.sent == [.playback(playing: true), .playback(playing: false)])
+    }
+
     @Test func nothingIsSentBeforeTheFourSeconds() {
         let io = RecordingIO()
         let s = session(io)

@@ -72,7 +72,9 @@ When earbuds whose name contains "Buds" connect to the Mac:
 3. It asks the earbuds for their current values (battery, where each earbud is).
 4. It opens the earbuds' settings channel. In one case it sends one message there, described in the next
    section.
-5. The panel shows the battery of each earbud, whether it is in an ear or in the case, which device is
+5. While the earbuds are connected, it tells them when this Mac starts and stops playing, the way a Samsung
+   phone does (see below). If the earbuds still pause the Mac as they hand it the audio, it presses Play again.
+6. The panel shows the battery of each earbud, whether it is in an ear or in the case, which device is
    playing, and what happened to the flag.
 
 The app does nothing while the earbuds are away: no polling, no timers. It wakes up on Bluetooth connect and
@@ -85,11 +87,17 @@ disconnect notifications.
 | Auto switch | `FC 0B 00 01 43 04 03 04 00 00 0B 02 1E AF CC` (flag = 2) | Once per connection, unless the earbuds already reported 2 |
 | Auto switch | `FC 0E 00 01 43 04 03 07 00 00 0B 02 01 hh ll …` (flag = 2 plus the account value of a phone seen before) | At most once per connection, only if such a value is known |
 | Auto switch | `FC 06 00 01 44 00 02 9B 97 CC` (read, changes nothing) | Once per connection |
+| Auto switch | `FC 0B 00 01 43 04 03 04 00 00 0C 01 EA 06 CC` / `… 0C 02 89 36 CC` (this Mac started / stopped playing) | When the Mac starts or stops playing to the earbuds. Captured from a Samsung phone, which sends the same on every play and pause; without it the earbuds pause the Mac before handing it the audio. Off with **Take the audio when this Mac plays** |
 | Settings | `FD 04 00 71 02 … DD` (message 113, "this device is a phone") | Once per connection, only when the Mac holds an account value and is the only device connected. It lets two computers share the earbuds |
 
 Nothing else can be sent. The Bluetooth layer accepts only the `Outgoing` enum in
-[`Sources/Protocol/Smep.swift`](Sources/Protocol/Smep.swift), and these four cases are all it has. Settings
+[`Sources/Protocol/Smep.swift`](Sources/Protocol/Smep.swift), and these five cases are all it has. Settings
 such as noise control, EQ or touch controls are not part of this version.
+
+Outside the earbuds, the app sends one thing: a Play command to the Mac's Now Playing app (through
+MediaRemote, as the media keys do) when the earbuds hand the Mac the audio within a few seconds of it starting
+to play. Play is not play/pause, so a player that is already playing is left alone. Off with **Keep playing
+after a switch**.
 
 The flag lives in the earbuds' memory and is cleared when they power down in their case, which is why it is
 written again on every connection.
@@ -171,6 +179,8 @@ small status menu.
   earbuds over to this computer.
 - **Bluetooth:** IOBluetooth instead of Winsock. The RFCOMM channel number comes from an SDP lookup, and
   writes are split to the channel's MTU.
+- **Playback:** this app also tells the earbuds when the Mac starts and stops playing, a message found in a
+  capture of a Samsung phone. BudsSwitch doesn't send it.
 - **Settings channel:** opened as in BudsSwitch, so message 113 can be sent, but nothing that arrives there is
   parsed.
 - **Logging:** BudsSwitch logs summaries and leaves long values out. This app logs every auto switch frame in

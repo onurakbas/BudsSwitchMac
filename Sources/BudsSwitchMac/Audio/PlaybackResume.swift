@@ -21,6 +21,9 @@ final class PlaybackResume {
     private var startedAt: Date?
     private var devicesListener: AudioObjectPropertyListenerBlock?
     private var runningListener: AudioObjectPropertyListenerBlock?
+    private var running = false
+    /// Called when this Mac starts (true) or stops (false) playing to the earbuds.
+    var onPlayingChanged: ((Bool) -> Void)?
 
     private static var enabled: Bool {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
@@ -73,6 +76,11 @@ final class PlaybackResume {
         detach()
         device = found
         AppLog.shared.debug("\(name): watching output device \(found) for playback")
+        // Already playing when the earbuds connect: remembered, not announced as a start.
+        var runningAddress = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        if AudioObjectGetPropertyData(found, &runningAddress, 0, nil, &size, &value) == noErr { running = value != 0 }
         var running = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.runningChanged() }
         AudioObjectAddPropertyListenerBlock(found, &running, .main, listener)
@@ -90,14 +98,20 @@ final class PlaybackResume {
 
     private func runningChanged() {
         guard let device else { return }
-        var running = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+        var property = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(device, &running, 0, nil, &size, &value) == noErr else { return }
-        if value != 0 {
+        guard AudioObjectGetPropertyData(device, &property, 0, nil, &size, &value) == noErr else { return }
+        let now = value != 0
+        guard now != running else { return }
+        running = now
+        if now {
             startedAt = Date()
             AppLog.shared.debug("\(name): this Mac started playing to the earbuds")
+        } else {
+            AppLog.shared.debug("\(name): this Mac stopped playing to the earbuds")
         }
+        onPlayingChanged?(now)
     }
 
     private func findDevice() -> AudioObjectID? {

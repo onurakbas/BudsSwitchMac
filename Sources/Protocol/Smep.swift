@@ -118,6 +118,15 @@ public enum Smep {
     public static let enableAutoSwitchFrame: [UInt8] =
         [0xFC, 0x0B, 0x00, 0x01, 0x43, 0x04, 0x03, 0x04, 0x00, 0x00, 0x0B, 0x02, 0x1E, 0xAF, 0xCC]
 
+    /// Tells the earbuds this host started (true) or stopped (false) playing: MDE key 0x0C, 1 or 2.
+    /// Not in BudsSwitch. Captured from a Samsung phone on Buds3 (docs/BUDS3-NOTES.md): the phone sends
+    /// exactly this on every play and pause, and the earbuds hand it the audio about 0.4 s later.
+    public static func playbackFrame(playing: Bool) -> [UInt8] {
+        frame(type: typeSet, payload: [0x04, 0x03, 0x04, 0x00, 0x00, playbackKey, playing ? 1 : 2])
+    }
+
+    static let playbackKey: UInt8 = 0x0C
+
     /// Asks the earbuds for their current values. It changes nothing in them.
     public static let readStatesFrame: [UInt8] = frame(type: typeRead, payload: [0x00, 0x02])
 
@@ -330,6 +339,8 @@ public enum Outgoing: Equatable, Sendable {
     case readStates
     /// Settings channel: message 113, class Phone.
     case deviceClassPhone
+    /// SMEP: MDE key 0x0C, this Mac started or stopped playing, as a Samsung phone announces it.
+    case playback(playing: Bool)
 
     public var bytes: [UInt8] {
         switch self {
@@ -337,6 +348,7 @@ public enum Outgoing: Equatable, Sendable {
         case .account(let value): Smep.accountFrame(account: value)
         case .readStates: Smep.readStatesFrame
         case .deviceClassPhone: SettingsChannel.frame(message: SettingsChannel.messageDeviceClass, payload: [SettingsChannel.classPhone])
+        case .playback(let playing): Smep.playbackFrame(playing: playing)
         }
     }
 
@@ -350,6 +362,7 @@ public enum Outgoing: Equatable, Sendable {
         case .account: "account value"
         case .readStates: "state read request"
         case .deviceClassPhone: "device class phone (msg 113)"
+        case .playback(let playing): playing ? "playback started" : "playback stopped"
         }
     }
 }

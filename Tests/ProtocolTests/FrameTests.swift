@@ -28,6 +28,14 @@ struct FrameTests {
         #expect(Smep.frame(type: 0x43, payload: [0x04, 0x03, 0x04, 0x00, 0x00, 0x0B, 0x02]) == Hex.bytes(Self.flagFrame))
     }
 
+    // Captured from a Samsung phone talking to Buds3 (btsnoop, 2026-12-14); the sequence byte there was
+    // 0x40 or 0xC0 and is not covered by the CRC.
+    @Test func playbackFrames_matchCapturedPhoneFrames() {
+        #expect(Hex.string(Smep.playbackFrame(playing: true)) == "FC 0B 00 01 43 04 03 04 00 00 0C 01 EA 06 CC")
+        #expect(Hex.string(Smep.playbackFrame(playing: false)) == "FC 0B 00 01 43 04 03 04 00 00 0C 02 89 36 CC")
+        #expect(Outgoing.playback(playing: true).channel == .smep)
+    }
+
     @Test func readStatesFrame_bytes_areAReadOfProperty0200() {
         #expect(Hex.string(Smep.readStatesFrame) == Self.readFrame)
         #expect(Smep.isIntact(Smep.readStatesFrame))

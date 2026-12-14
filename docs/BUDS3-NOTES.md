@@ -39,7 +39,15 @@ bytes are left out on purpose.
   audio moved at once with no pause. When the phone was still playing, the earbuds paused the Mac and kept the
   phone. Samsung devices presumably claim the audio another way first; that message is not known. The app
   sends the Now Playing app a Play command (MediaRemote) when the hand-over comes within 4 s of the Mac
-  starting to play; Settings › Keep playing after a switch turns this off.
+  starting to play; Settings › Keep playing after a switch turns this off. Since the app also announces its
+  playback (below), this is a fallback.
+- **How a Samsung phone claims the audio** (btsnoop from the phone, 2026-12-14). On every play the phone
+  writes `FC 0B xx 01 43 04 03 04 00 00 0C 01 EA 06 CC` to the auto switch channel, and on every pause the same
+  with `0C 02` (`89 36`). It is the flag message's command with key `0C` instead of `0B`: 1 playing, 2 stopped.
+  The earbuds hand the phone the audio about 0.4 s later. The app now sends the same two frames when this Mac
+  starts and stops playing (Settings › Take the audio when this Mac plays). With the phone paused, the audio
+  then moved to the Mac 0.02 to 0.07 s after the frame, and the earbuds sent no Pause (two tries out of two).
+  With the phone still playing, the earbuds paused the Mac and kept the phone, frame or not (two out of two).
 - With a phone, a tablet and the Mac, the earbuds still held two links. The Mac kept the first slot with the
   flag at 2 the whole time; the second went to the phone or the tablet, whichever Samsung's own switching
   picked, each under its own address. The Mac's link never went down.

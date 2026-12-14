@@ -49,6 +49,8 @@ public final class AutoSwitchSession {
     public private(set) var classSent = false
     /// Set once the four seconds are over and the flag has been decided.
     public private(set) var written = false
+    /// What this Mac last told the earbuds about its playback; nil until it said anything.
+    public private(set) var announcedPlaying: Bool?
     private var accountWritten = false
     private var reportedAccount: Int?
     private var sawState = false
@@ -200,6 +202,16 @@ public final class AutoSwitchSession {
         guard !classSent, account != 0, devices == 1, settingsOpen else { return }
         classSent = true
         _ = send(.deviceClassPhone, done: "device class sent: phone", failed: "device class NOT sent")
+    }
+
+    /// This Mac started or stopped playing to the earbuds. Passed on the way a Samsung phone announces
+    /// its own playback, so the earbuds hand over the audio instead of pausing the Mac first. Waits until
+    /// the flag has been dealt with, and says each change once.
+    public func playbackChanged(playing: Bool) {
+        guard written, announcedPlaying != playing else { return }
+        announcedPlaying = playing
+        _ = send(.playback(playing: playing), done: playing ? "told the earbuds this Mac is playing" : "told the earbuds this Mac stopped",
+                 failed: "playback state NOT sent")
     }
 
     private func send(_ frame: Outgoing, done: String, failed: String) -> Bool {

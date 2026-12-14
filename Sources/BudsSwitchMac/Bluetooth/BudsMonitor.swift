@@ -159,6 +159,10 @@ final class BudsMonitor: NSObject, ObservableObject {
         self.connection = connection
         flagWrittenAt = nil
         playbackResume = device.addressString.map { PlaybackResume(address: $0, name: device.name ?? "earbuds") }
+        playbackResume?.onPlayingChanged = { [weak connection] playing in
+            guard UserDefaults.standard.object(forKey: Self.announcePlaybackKey) as? Bool ?? true else { return }
+            connection?.session?.playbackChanged(playing: playing)
+        }
         connection.onChange = { [weak self, weak connection] in
             guard let self, let connection, self.connection === connection else { return }
             self.refresh(from: connection)
@@ -191,6 +195,9 @@ final class BudsMonitor: NSObject, ObservableObject {
         AppLog.shared.write("\(connection.name): retrying in \(Int(delay)) s (attempt \(attempt) of \(Self.maxAttempts))")
         connectSoon(device, after: delay)
     }
+
+    /// Settings switch for telling the earbuds when this Mac starts and stops playing.
+    static let announcePlaybackKey = "announcePlayback"
 
     /// The case's last reported charge, kept across launches so the panel can show it faded.
     static let lastCaseBatteryKey = "lastCaseBattery"
